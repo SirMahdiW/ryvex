@@ -1,0 +1,39 @@
+{
+  "name": "tapseda-player",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:android": "tauri android build",
+    "tauri:ios": "tauri ios build",
+    "web:build": "vite build",
+    "web:preview": "vite preview",
+    "proxy:dev": "cd server && node index.js",
+    "icons": "python scripts/generate_icons.py"
+  },
+  "dependencies": {
+    "@fontsource/geist": "^5.2.6",
+    "@fontsource/geist-mono": "^5.2.6",
+    "@tauri-apps/api": "^2.8.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.4",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

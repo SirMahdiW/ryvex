@@ -1,0 +1,14 @@
+{
+  "name": "tapseda-player-proxy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CORS proxy for the web build of tapseda-player.",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}
