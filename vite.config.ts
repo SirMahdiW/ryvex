@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const CANONICAL_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
 export default defineConfig({
   base: "./",
   plugins: [react()],
@@ -12,8 +15,15 @@ export default defineConfig({
         target: "https://api.tapseda.com",
         changeOrigin: true,
         secure: true,
-        headers: { "User-Agent": "tapseda-player/0.1" },
-        rewrite: (path) => path,
+        rewrite: (path) =>
+          path.replace(/^\/api\/music\/tracks(?=\?|$)/, "/api/music/tracks/"),
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq) => {
+            proxyReq.setHeader("User-Agent", CANONICAL_USER_AGENT);
+            proxyReq.setHeader("Accept", "application/json");
+            proxyReq.setHeader("Referer", "https://tapseda.com/");
+          });
+        },
       },
     },
   },

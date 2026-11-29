@@ -210,7 +210,10 @@ export function PlayerProvider({
     const onEnded = () => {
       if (repeatRef.current) {
         audio.currentTime = 0;
-        void audio.play().catch(() => undefined);
+        void audio.play().catch((cause: unknown) => {
+          console.error("Repeat playback failed", cause);
+          setError(cause instanceof Error ? cause.message : "Could not replay the track.");
+        });
       } else {
         next();
       }

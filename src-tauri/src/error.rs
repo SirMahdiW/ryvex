@@ -4,7 +4,7 @@ use std::fmt;
 pub enum DataError {
     Request(String),
     Status(u16, String),
-    Bot(String),
+    Bot(u16, String),
     Parse(String),
     Missing(String),
 }
@@ -14,9 +14,9 @@ impl fmt::Display for DataError {
         match self {
             DataError::Request(message) => write!(f, "network error: {message}"),
             DataError::Status(code, url) => write!(f, "HTTP {code} from {url}"),
-            DataError::Bot(url) => write!(
+            DataError::Bot(code, url) => write!(
                 f,
-                "bot protection (403/429/503) at {url}; set CF_CLEARANCE in .env when a browser cookie is available"
+                "HTTP {code} from {url}; TapSeda requires the browser User-Agent + Referer + trailing slash; if this is 403 in production it is Cloudflare/WCDN — set CF_CLEARANCE in .env"
             ),
             DataError::Parse(message) => write!(f, "could not parse the API response: {message}"),
             DataError::Missing(message) => write!(f, "{message}"),

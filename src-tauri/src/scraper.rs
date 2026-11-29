@@ -1,6 +1,7 @@
 use std::env;
 use std::time::Duration;
 
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, REFERER};
 use reqwest::{Client, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
@@ -13,7 +14,10 @@ use crate::models::{Track, TrackListResponse};
 
 pub const DEFAULT_API_BASE: &str = "https://api.tapseda.com";
 pub const DEFAULT_WEB_BASE: &str = "https://tapseda.com";
-pub const DEFAULT_USER_AGENT: &str = "tapseda-player/0.1";
+pub const DEFAULT_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+pub const DEFAULT_ACCEPT: &str = "application/json";
+pub const DEFAULT_REFERER: &str = "https://tapseda.com/";
 pub const RATE_LIMIT: Duration = Duration::from_secs(1);
 pub const CACHE_TTL: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
@@ -47,8 +51,12 @@ impl AppState {
             .unwrap_or_else(|_| DEFAULT_USER_AGENT.to_string());
         let cf_clearance = env::var("CF_CLEARANCE").ok().filter(|value| !value.trim().is_empty());
 
+        let mut default_headers = HeaderMap::new();
+        default_headers.insert(ACCEPT, HeaderValue::from_static(DEFAULT_ACCEPT));
+        default_headers.insert(REFERER, HeaderValue::from_static(DEFAULT_REFERER));
         let client = Client::builder()
             .user_agent(user_agent.as_str())
+            .default_headers(default_headers)
             .timeout(REQUEST_TIMEOUT)
             .build()
             .expect("failed to build reqwest client");
@@ -82,7 +90,8 @@ impl AppState {
             .client
             .get(url)
             .header("Accept", accept)
-            .header("User-Agent", self.user_agent.as_str());
+            .header("User-Agent", self.user_agent.as_str())
+            .header("Referer", DEFAULT_REFERER);
         if range {
             builder = builder.header("Range", "bytes=0-0");
         }
@@ -102,7 +111,8 @@ impl AppState {
             .await
             .map_err(|error| DataError::Request(error.to_string()))?;
 
-        let blocked = matches!(first.status().as_u16(), 403 | 429 | 503);
+        let first_status = first.status().as_u16();
+        let blocked = matches!(first_status, 403 | 412 | 429 | 503);
         if blocked {
             if self.cf_clearance.is_some() {
                 self.throttle().await;
@@ -111,12 +121,13 @@ impl AppState {
                     .send()
                     .await
                     .map_err(|error| DataError::Request(error.to_string()))?;
-                if matches!(retry.status().as_u16(), 403 | 429 | 503) {
-                    return Err(DataError::Bot(url.to_string()));
+                let retry_status = retry.status().as_u16();
+                if matches!(retry_status, 403 | 412 | 429 | 503) {
+                    return Err(DataError::Bot(retry_status, url.to_string()));
                 }
                 return self.checked(retry, url);
             }
-            return Err(DataError::Bot(url.to_string()));
+            return Err(DataError::Bot(first_status, url.to_string()));
         }
         self.checked(first, url)
     }
@@ -256,7 +267,7 @@ impl AppState {
             return Ok(cached);
         }
         let url = format!("{}{}", self.api_base, endpoint);
-        let response = self.send_get(&url, "*/*", true).await?;
+        let response = self.send_get(&url, DEFAULT_ACCEPT, false).await?;
         let final_url = response.url().to_string();
         if !final_url.starts_with("http://") && !final_url.starts_with("https://") {
             return Err(DataError::Missing(format!(
@@ -265,5 +276,22 @@ impl AppState {
         }
         self.stream_cache.put(key, final_url.clone());
         Ok(final_url)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn live_search_returns_first_slug() {
+        let state = AppState::new();
+        let tracks = state
+            .search_tracks("khodafez")
+            .await
+            .expect("live TapSeda search failed");
+        let first = tracks.first().expect("TapSeda returned no tracks");
+        println!("first slug: {}", first.slug);
+        assert!(!first.slug.is_empty());
     }
 }

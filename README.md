@@ -45,7 +45,7 @@ HTTP/1.1 403 Forbidden
 NO CORS HEADERS — web needs proxy
 ```
 
-Following redirects with a browser UA gives `200` but still **no `Access-Control-Allow-Origin`** (only `Vary: Cookie, origin`). Therefore the web build requires a proxy; public CORS proxies (cors.sh, allorigins) are not used.
+Using the canonical trailing-slash path with a browser UA gives `200` but still **no `Access-Control-Allow-Origin`** (only `Vary: Cookie, origin`). Therefore the web build requires a proxy; public CORS proxies (cors.sh, allorigins) are not used.
 
 ## Setup
 
@@ -82,7 +82,7 @@ npm run web:preview
 Copy `dist/` to any static host (Vite `base: "./"` supports subpaths). If search fails with CORS in production, deploy `server/`, set `VITE_API_BASE` to your proxy URL (e.g. `https://your-proxy.example.com/api` — no trailing slash), then rebuild:
 
 ```bash
-cd server && npm install && npm start  # port 8787, GET /api/*, CORS + User-Agent
+cd server && npm install && npm start  # port 8787, GET/HEAD /api/*, CORS + canonical UA/Referer/Accept
 npm run proxy:dev                      # from repo root, same proxy
 ```
 
@@ -116,39 +116,159 @@ Android requires Android SDK + NDK (`ANDROID_HOME` / `ANDROID_SDK_ROOT`) and a J
 - `127.0.0.1:1420` is used by Tauri dev and Vite dev.
 - `src-tauri/build.rs` adds `-Wl,--exclude-libs=ALL` only for GNU hosts. MinGW otherwise auto-exports every symbol from static libraries when linking the Tauri `cdylib`, overflowing PE/COFF's 16-bit export ordinals (`export ordinal too large`). MSVC does not need this flag; desktop executables link the `rlib`, so runtime behaviour is unchanged.
 
-## Verified / Not verified
+## Verified / Not verified — network fix evidence (2026-11-29)
 
-Verified here (see the API table and CORS output above): `curl` search, list/hot, detail, stream redirect, `Range` playback, direct audio, JSON schema/nulls and CORS headers; icon generation.
+### Canonical request (the one that returns 200)
 
-Verified locally: `npm install`, `npx tsc --noEmit`, `npm run build`, `npm run dev` (Vite `/api` returned `200` JSON), browser search for `khodafez` (20 tracks), browser playback (`readyState 4`, `paused false`, `audio/mp4`), mobile-width emulation at `390×844` (home, search overlay, close-to-home, mini player, full player, no button under 44×44), and `server/` (`200` JSON, `206 audio/mp4` for play, `Access-Control-Allow-Origin` on `/healthz`).
-
-`cargo check` in `src-tauri` passed with `stable-x86_64-pc-windows-gnu` and MinGW-w64. This machine has no MSVC linker, so the GNU host toolchain was used for verification; the code itself is plain Tauri 2 and is not GNU-specific. `npm run tauri:dev` was also run fresh with that toolchain: Vite started on `1420`, `cargo run` finished, `target\debug\tapseda-player.exe` launched, and a native window titled `tapseda-player` appeared.
-
-Not verified here: `npm run tauri:build` / production installers, Android builds (no Android SDK/NDK), and iOS builds (this machine is not macOS). Do not treat an item as passing unless it is listed as verified.
-
-### Audit verification (2026-11-29)
+```bash
+curl -s -D /tmp/canonical-final.headers -o /tmp/canonical-final.json -w "canonical-final: %{http_code} %{size_download} %{content_type}\n" \
+  -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" \
+  -H "Accept: application/json" \
+  -H "Referer: https://tapseda.com/" \
+  "https://api.tapseda.com/api/music/tracks/?q=khodafez"
+```
 
 ```text
+canonical-final: 200 48926 application/json
+HTTP/2 200
+content-type: application/json
+content-length: 48926
+set-cookie: wcdn_pduid=z/DlDNpWa8V4xR4Bf8tnRObQH+K99kR/g+dhfYb/tK0=; Expires=Sun, 29 Nov 2026 04:45:42 GMT; Domain=api.tapseda.com; Path=/
+server: WCDN 3.9.65
+{"count":2000,"next":"https://api.tapseda.com/api/music/tracks/?page=2&q=khodafez","previous":null,"results":[{"id":64618,"title":"Khodafez","farsi_title":"خدافظ","slug":"samilone-khodafez","duration":233,"duration_seconds":233.662,"reactor_energy":null,"reactor_bands":null,"artist":{"id":3441,
+```
+
+Header/path discovery:
+
+```text
+no-UA             : 403 146
+browser-UA        : 301 0
+trailing-slash    : 200 48926
+referer+tapseda   : 301 0
+origin+tapseda    : 301 0
+SLUG=samilone-khodafez
+KEY=tracks/iranian/samilone/samilone-khodafez.m4a
+--- play with canonical headers ---
+HTTP/2 302
+content-type: text/html; charset=utf-8
+content-length: 0
+location: https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=Z6I0X50ES1p08soG%2F20261129%2FTehran1%2Fs3%2Faws4_request&X-Amz-Date=20261129T034543Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=16adbd02a2ecad8682c8c31ea2a69b78914c3634b2666ba2991c306631253ecd
+x-content-type-options: nosniff
+--- direct audio with canonical headers ---
+HTTP/2 200
+content-type: audio/mp4
+content-length: 5992539
+x-content-type-options: nosniff
+--- CORS on canonical ---
+STILL NO CORS
+```
+
+**Why 403 happens:** the no-slash path with curl's default UA returns `403` from WCDN; adding a browser UA alone returns `301`, and the canonical path is `/api/music/tracks/` with `User-Agent`, `Accept: application/json` and `Referer: https://tapseda.com/`. A browser cannot set `User-Agent` or `Referer` through `fetch()`, and the canonical response has no `Access-Control-Allow-Origin`, so the web build cannot go direct: it must use the Vite dev proxy or the deployed `server/` proxy. No mock JSON or fallback list is used anywhere; all three transports fail loudly when the API rejects a request.
+
+### Phase 3 raw results
+
+1) Rust scraper probe:
+
+```text
+--- 1) rust probe ---
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running unittests src\lib.rs
+(target\debug\build\tapseda-player/448f7bc9c374250e\out\tapseda_player_lib-448f7bc9c374250e.exe)
+
+running 1 test
+first slug: samilone-khodafez
+test scraper::tests::live_search_returns_first_slug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running unittests src\main.rs
+(target\debug\build\tapseda-player/89afce8c17a9aea2\out\tapseda_player-89afce8c17a9aea2.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tapseda_player_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+RUST_PROBE_EXIT=0
+```
+
+2) Web dev proxy:
+
+```text
+--- 2) web dev proxy ---
+web dev: HTTP 200  bytes=48926
+{"count":2000,"next":"https://api.tapseda.com/api/music/tracks/?page=2&q=khodafez","previous":null,"results":[{"id":64618,"title":"Khodafez","farsi_title":"خدافظ","slug":"samilone-khodafez","duration":233,"duration_seconds":233.662,"reactor_energy":null,"reactor_bands":null,"artist":{"id":3441,"name":"SamiLone","farsi_name":"سمی لون","slug":"samilone","is_verified":false,"image_thumbnai
+```
+
+3) Express proxy:
+
+```text
+--- 3) server proxy ---
+proxy:  HTTP 200  bytes=48926
+Access-Control-Allow-Origin: http://localhost:1420
+Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+Access-Control-Allow-Headers: *
+{"count":2000,"next":"https://api.tapseda.com/api/music/tracks/?page=2&q=khodafez","previous":null,"results":[{"id":64618,"title":"Khodafez","farsi_title":"خدافظ","slug":"samilone-khodafez","duration":233,"duration_seconds":233.662,"reactor_energy":null,"reactor_bands":null,"artist":{"id":3441,"name":"SamiLone","farsi_name":"سمی لون","slug":"samilone","is_verified":false,"image_thumbnai
+```
+
+4) Stream URL resolves:
+
+```text
+--- 4) stream URL resolves ---
+SLUG=samilone-khodafez
+LOCATION=https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=Z6I0X50ES1p08soG%2F20261129%2FTehran1%2Fs3%2Faws4_request&X-Amz-Date=20261129T034603Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=3c69207a31b21625fe96fe640d2fcdffab36aed6d5d7eca3dcb4caf15d44767e
+HTTP/1.1 200 OK
+Content-Type: audio/mp4
+Content-Length: 5992539
+X-Content-Type-Options: nosniff
+```
+
+5) Playback URL reachable from a fresh request:
+
+```text
+--- 5) playback URL reachable from fresh request ---
+audio: HTTP 200  bytes=5992539  type=audio/mp4
+```
+
+Phase 4 smoke + compile checks:
+
+```text
+page: HTTP 200  bytes=626
+<div id="root"></div>
+--- silent catch grep ---
+NO SILENT CATCH
+--- state rendering grep ---
+13:      {data.error ? (
+29:      {data.loading ? (
+49:          {!data.loading && tracks.length === 0 && !data.error ? (
+67:          {!data.loading && data.hotTracks.length === 0 && !data.error ? (
+44:    void loadHot();
+76:    else void loadHot();
 tsc: exit 0
 build: exit 0
 cargo check: exit 0
-server node --check: exit 0
-vite: HTTP 200
-tauri:dev: NOT RUN — no display in this shell
+node --check: exit 0
 ```
 
-The exact no-slash/no-UA audit curl from the checklist returned `HTTP 403  bytes=146` with `NO CORS HEADERS`. The app paths keep the required trailing slash and set the app user agent (or use the included proxy); rechecked live:
+`cargo test` and `cargo check` used `stable-x86_64-pc-windows-gnu` with MinGW-w64 because this machine has no MSVC linker. No `tauri:dev` window was launched in this network-fix pass.
 
-```text
-HTTP 200  bytes=48925
-LIVE_SLUG=samilone-khodafez
-LIVE_KEY=tracks/iranian/samilone/samilone-khodafez.m4a
-HTTP/2 302
-location: https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?...
-HTTP 206 type=audio/mp4 bytes=1024
-```
+### What works right now, honestly
 
-No code fixes were needed by this audit; the only change is this verification block.
+| path       | works | evidence |
+|------------|-------|----------|
+| desktop    | YES | `RUST_PROBE_EXIT=0`, `first slug: samilone-khodafez` |
+| web dev    | YES | `web dev: HTTP 200  bytes=48926` |
+| web prod (proxy) | YES | `proxy:  HTTP 200  bytes=48926`, `Access-Control-Allow-Origin` present |
+| web prod (direct) | NO (CORS) | `STILL NO CORS` on the canonical request |
+| mobile (android) | NOT TESTED | no Android SDK/NDK here |
+| mobile (ios)     | NOT TESTED | not macOS |
+
+Still not verified here: `npm run tauri:build` / production installers, `npm run tauri:dev` in this shell, Android builds, and iOS builds.
 
 ## Commands
 

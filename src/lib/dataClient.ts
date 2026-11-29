@@ -19,7 +19,16 @@ export function isTauriRuntime(): boolean {
 
 function apiBase(): string {
   const configured = import.meta.env.VITE_API_BASE?.trim();
-  return configured && configured.length > 0 ? configured.replace(/\/+$/, "") : "/api";
+  if (configured) return configured.replace(/\/+$/, "");
+  const localDev =
+    import.meta.env.DEV &&
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  if (localDev) return "/api";
+  throw new DataError(
+    "cors",
+    "CORS blocked: TapSeda sends no Access-Control-Allow-Origin. Deploy server/ and set VITE_API_BASE to the proxy URL.",
+  );
 }
 
 async function invokeTauri<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -33,7 +42,10 @@ async function invokeTauri<T>(command: string, args: Record<string, unknown> = {
 async function webFetch<T>(path: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiBase()}${path}`, { headers: { Accept: "application/json" } });
+    response = await fetch(`${apiBase()}${path}`, {
+      headers: { Accept: "application/json" },
+      mode: "cors",
+    });
   } catch {
     throw new DataError(
       "cors",
@@ -41,6 +53,12 @@ async function webFetch<T>(path: string): Promise<T> {
     );
   }
   if (!response.ok) {
+    if (response.status === 502) {
+      throw new DataError(
+        "status",
+        "The proxy could not reach TapSeda (upstream 403/429/503). Check the proxy headers and CF_CLEARANCE.",
+      );
+    }
     if (response.status === 403 || response.status === 503) {
       throw new DataError(
         "status",
