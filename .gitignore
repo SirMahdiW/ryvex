@@ -2,8 +2,11 @@ node_modules/
 dist/
 target/
 .gen/
+test-results/
+playwright-report/
 .env
 .env.local
+.env.production
 *.log
 .DS_Store
 server/node_modules/

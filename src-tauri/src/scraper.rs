@@ -28,7 +28,6 @@ pub struct AppState {
     last_request: Mutex<std::time::Instant>,
     list_cache: TtlCache<Vec<Track>>,
     track_cache: TtlCache<Track>,
-    stream_cache: TtlCache<String>,
     api_base: String,
     web_base: String,
     user_agent: String,
@@ -68,7 +67,6 @@ impl AppState {
                 .unwrap_or_else(std::time::Instant::now)),
             list_cache: TtlCache::new(CACHE_TTL),
             track_cache: TtlCache::new(CACHE_TTL),
-            stream_cache: TtlCache::new(CACHE_TTL),
             api_base,
             web_base,
             user_agent,
@@ -262,11 +260,8 @@ impl AppState {
 
     pub async fn get_stream_url(&self, slug: &str) -> Result<String, DataError> {
         let endpoint = format!("{}play/", self.detail_endpoint(slug));
-        let key = format!("GET {endpoint}");
-        if let Some(cached) = self.stream_cache.get(&key) {
-            return Ok(cached);
-        }
         let url = format!("{}{}", self.api_base, endpoint);
+        // Never cache this: the redirect target is a signed URL that expires.
         let response = self.send_get(&url, DEFAULT_ACCEPT, false).await?;
         let final_url = response.url().to_string();
         if !final_url.starts_with("http://") && !final_url.starts_with("https://") {
@@ -274,7 +269,6 @@ impl AppState {
                 "stream endpoint returned a non-HTTP URL for {slug}"
             )));
         }
-        self.stream_cache.put(key, final_url.clone());
         Ok(final_url)
     }
 }
@@ -293,5 +287,61 @@ mod tests {
         let first = tracks.first().expect("TapSeda returned no tracks");
         println!("first slug: {}", first.slug);
         assert!(!first.slug.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_get_stream_url_returns_playable_url() {
+        use reqwest::header::{CONTENT_TYPE, RANGE};
+
+        let state = AppState::new();
+        let url = state
+            .get_stream_url("samilone-khodafez")
+            .await
+            .expect("get_stream_url failed");
+        println!("stream url: {url}");
+
+        let client = reqwest::Client::builder()
+            .user_agent(DEFAULT_USER_AGENT)
+            .build()
+            .expect("failed to build probe client");
+        let head = client.head(&url).send().await.expect("HEAD request failed");
+        println!(
+            "HEAD: {} content-type={:?}",
+            head.status(),
+            head.headers().get(CONTENT_TYPE)
+        );
+
+        // The signed object store rejects HEAD here; browsers and <audio> use GET
+        // with a Range request, so assert that exact path instead.
+        let response = if head.status().is_success() {
+            head
+        } else {
+            client
+                .get(&url)
+                .header(RANGE, "bytes=0-0")
+                .send()
+                .await
+                .expect("GET range request failed")
+        };
+        println!(
+            "playable response: {} content-type={:?}",
+            response.status(),
+            response.headers().get(CONTENT_TYPE)
+        );
+        assert!(
+            response.status() == reqwest::StatusCode::OK
+                || response.status() == reqwest::StatusCode::PARTIAL_CONTENT,
+            "stream URL was not playable: {}",
+            response.status()
+        );
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            content_type.starts_with("audio/"),
+            "expected audio content-type, got {content_type:?}"
+        );
     }
 }

@@ -2,6 +2,7 @@ const express = require("express");
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
+const allowOrigin = process.env.CORS_ORIGIN || "*";
 const upstreamBase = (process.env.TAPSEDA_API_BASE || "https://api.tapseda.com").replace(/\/+$/, "");
 const userAgent =
   process.env.TAPSEDA_USER_AGENT ||
@@ -43,9 +44,9 @@ function cached(key) {
   return entry;
 }
 
-app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
-  res.setHeader("Vary", "Origin");
+app.use((_req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", allowOrigin);
+  if (allowOrigin !== "*") res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "*");
   next();

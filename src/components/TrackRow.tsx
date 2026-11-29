@@ -39,7 +39,7 @@ export default function TrackRow({ track, index, queue, active, onPlay, mobile =
 
   return (
     <>
-      <div className={`track-row ${mobile ? "h-16 grid-cols-[44px_44px_1fr_44px] px-2" : ""}`} data-active={active}>
+      <div className={`track-row ${mobile ? "h-16 grid-cols-[44px_44px_1fr_44px] px-2" : ""}`} data-testid="track-row" data-active={active}>
         <button
           type="button"
           className={`icon-button group-hover:opacity-100 ${mobile ? "mobile-touch" : ""}`}

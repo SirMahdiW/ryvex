@@ -13,8 +13,10 @@
     "tauri:android": "tauri android build",
     "tauri:ios": "tauri ios build",
     "web:build": "vite build",
+    "web:build:prod": "vite build --mode production",
     "web:preview": "vite preview",
     "proxy:dev": "cd server && node index.js",
+    "test:e2e": "playwright test",
     "icons": "python scripts/generate_icons.py"
   },
   "dependencies": {
@@ -26,6 +28,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.8.4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

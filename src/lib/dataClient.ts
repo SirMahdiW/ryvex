@@ -13,6 +13,9 @@ export class DataError extends Error {
   }
 }
 
+const CORS_MESSAGE =
+  "Search requires the proxy. Deploy server/ and set VITE_API_BASE, or run `npm run proxy:dev` + `npm run dev` locally.";
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -25,10 +28,7 @@ function apiBase(): string {
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
   if (localDev) return "/api";
-  throw new DataError(
-    "cors",
-    "CORS blocked: TapSeda sends no Access-Control-Allow-Origin. Deploy server/ and set VITE_API_BASE to the proxy URL.",
-  );
+  throw new DataError("cors", CORS_MESSAGE);
 }
 
 async function invokeTauri<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -47,10 +47,7 @@ async function webFetch<T>(path: string): Promise<T> {
       mode: "cors",
     });
   } catch {
-    throw new DataError(
-      "cors",
-      "CORS blocked — deploy the included proxy (server/) and set VITE_API_BASE, or use the desktop app.",
-    );
+    throw new DataError("cors", CORS_MESSAGE);
   }
   if (!response.ok) {
     if (response.status === 502) {

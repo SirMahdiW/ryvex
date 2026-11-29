@@ -18,6 +18,7 @@ export default function TrackCard({ track, active, onPlay, compact = false }: Tr
   return (
     <button
       type="button"
+      data-testid="track-row"
       className={`card group text-left ${compact ? "w-[140px] flex-none" : ""}`}
       onClick={onPlay}
       aria-label={`Play ${track.title}`}

@@ -75,18 +75,22 @@ Windows: WebView2 is included with Windows 11 and most Windows 10 installs; Taur
 
 ```bash
 npm install && npm run dev           # Vite proxy at /api -> https://api.tapseda.com
-npm run web:build                    # dist/
+npm run web:build                    # dist/ without VITE_API_BASE (local dev proxy assumptions)
 npm run web:preview
+npm run test:e2e                     # real Chromium playback smoke test
 ```
 
-Copy `dist/` to any static host (Vite `base: "./"` supports subpaths). If search fails with CORS in production, deploy `server/`, set `VITE_API_BASE` to your proxy URL (e.g. `https://your-proxy.example.com/api` — no trailing slash), then rebuild:
+Copy `dist/` to any static host (Vite `base: "./"` supports subpaths). A production build without a proxy will fail with a clear CORS message; deploy `server/` first, then:
 
 ```bash
+cp .env.production.example .env.production
+# edit .env.production: VITE_API_BASE=https://your-deployed-proxy/api
+npm run web:build:prod               # dist/ with the deployed proxy baked in
 cd server && npm install && npm start  # port 8787, GET/HEAD /api/*, CORS + canonical UA/Referer/Accept
 npm run proxy:dev                      # from repo root, same proxy
 ```
 
-The proxy can be deployed to Fly.io, Railway or a Vercel function. `server/index.js` is dependency-light and reads `PORT`, `TAPSEDA_API_BASE` and `TAPSEDA_USER_AGENT` from the environment.
+`server/README.md` has copy-paste Fly.io, Railway and Render recipes. `server/index.js` reads `PORT` (default `8787`), `CORS_ORIGIN` (default `*`), `TAPSEDA_API_BASE` and `TAPSEDA_USER_AGENT` from the environment. Nothing is deployed from this repository; the user deploys.
 
 ## Mobile
 
@@ -103,16 +107,19 @@ Android requires Android SDK + NDK (`ANDROID_HOME` / `ANDROID_SDK_ROOT`) and a J
 
 `.env.example` lists all variables. Copy to `.env` as needed:
 
-- `VITE_API_BASE` — deployed web proxy base; empty in dev.
+- `VITE_API_BASE` — deployed web proxy base; empty in dev. Set in `.env.production` for `npm run web:build:prod`.
 - `VITE_API_PROXY` — dev only; leave empty to use the Vite proxy.
-- `TAPSEDA_API_BASE`, `TAPSEDA_WEB_BASE`, `TAPSEDA_USER_AGENT` — Rust overrides.
-- `CF_CLEARANCE` — fallback cookie used by the Rust path when the API returns 403/429/503. Failures are surfaced as errors, never as an empty list.
+- `TAPSEDA_API_BASE`, `TAPSEDA_WEB_BASE`, `TAPSEDA_USER_AGENT` — Rust overrides; the proxy also reads `TAPSEDA_API_BASE` and `TAPSEDA_USER_AGENT`.
+- `CF_CLEARANCE` — fallback cookie used by the Rust path when the API returns 403/412/429/503. Failures are surfaced as errors, never as an empty list.
+- `CORS_ORIGIN` — proxy response origin; `*` by default, or a specific site origin (adds `Vary: Origin`).
+- `PORT` — proxy listen port; `8787` by default.
 
 ## Known issues / notes
 
 - The site's `sort=hot` parameter is ignored today; the app sorts locally by `play_count`.
 - TapSeda may change its JSON shape or start enforcing Cloudflare/WCDN. The Rust path retries with `CF_CLEARANCE`; the web path needs the proxy with a browser cookie forwarded (`Cookie` header is passed through by `server/index.js`).
 - Free-play limits for anonymous listeners may apply in some regions/categories.
+- The `/play/` redirect returns a signed URL with `X-Amz-Expires=604800` (7 days). Neither transport caches it: `getStreamUrl()` is called on every `play()` and the Rust `stream_cache` was removed. The signed object store rejects bare `HEAD` with `403`, but `GET` and `Range: bytes=0-0` return real `audio/mp4`, which is what `<audio>` uses.
 - `127.0.0.1:1420` is used by Tauri dev and Vite dev.
 - `src-tauri/build.rs` adds `-Wl,--exclude-libs=ALL` only for GNU hosts. MinGW otherwise auto-exports every symbol from static libraries when linking the Tauri `cdylib`, overflowing PE/COFF's 16-bit export ordinals (`export ordinal too large`). MSVC does not need this flag; desktop executables link the `rlib`, so runtime behaviour is unchanged.
 
@@ -255,20 +262,121 @@ cargo check: exit 0
 node --check: exit 0
 ```
 
-`cargo test` and `cargo check` used `stable-x86_64-pc-windows-gnu` with MinGW-w64 because this machine has no MSVC linker. No `tauri:dev` window was launched in this network-fix pass.
+`cargo test` and `cargo check` used `stable-x86_64-pc-windows-gnu` with MinGW-w64 because this machine has no MSVC linker. No `tauri:dev` window was launched.
+
+### Browser playback + deployability evidence (this pass)
+
+Fresh stream URL through the Vite proxy, then plain `curl` with no special headers:
+
+```text
+STREAM=https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=Z6I0X50ES1p08soG%2F20261129%2FTehran1%2Fs3%2Faws4_request&X-Amz-Date=20261129T040110Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=f4e63e34a26ba94ed866c770f14b4941bc73a8bc3d57cd1e50969338a7eb07a6
+--- HEAD on stream, no special headers ---
+HTTP/1.1 403 Forbidden
+Date: Sun, 29 Nov 2026 04:01:12 GMT
+Content-Length: 0
+--- GET-style HEAD on stream, no special headers ---
+HTTP/1.1 200 OK
+Date: Sun, 29 Nov 2026 04:01:12 GMT
+Content-Type: audio/mp4
+--- audio download, no special headers ---
+audio: HTTP 200  bytes=5992539  type=audio/mp4
+/tmp/audio.bin: ISO Media, Apple iTunes ALAC/AAC-LC (.M4A) Audio
+--- signed-url lifetime ---
+X-Amz-Expires=604800
+```
+
+`npm run test:e2e` (real installed Chrome; Playwright's Chromium CDN returned location-blocked `403`, so the config uses `channel: "chrome"`):
+
+```text
+> playwright test
+
+Running 1 test using 1 worker
+
+BROWSER_CONSOLE=[vite] connecting...
+BROWSER_CONSOLE=[vite] connected.
+BROWSER_CONSOLE=%cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold
+BROWSER_CONSOLE=Failed to load resource: the server responded with a status of 404 (Not Found)
+AUDIO_BEFORE={"src":"http://localhost:1420/api/music/tracks/saaren-mordab/play/","currentSrc":"http://localhost:1420/api/music/tracks/saaren-mordab/play/","error":null,"paused":false,"readyState":0,"networkState":2}
+BROWSER_CONSOLE=Failed to load resource: the server responded with a status of 404 (Not Found)
+AUDIO_STATE={"src":"http://localhost:1420/api/music/tracks/saaren-mordab/play/","error":null,"paused":false,"readyState":4}
+  ok 1 tests\playback.spec.ts:3:1 › first track plays real audio through the Vite proxy (15.0s)
+
+  1 passed (19.5s)
+```
+
+Rust stream-path test:
+
+```text
+=== cargo check ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.09s
+CARGO_CHECK_EXIT=0
+=== cargo test ===
+running 2 tests
+first slug: samilone-khodafez
+test scraper::tests::live_search_returns_first_slug ... ok
+stream url: https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=Z6I0X50ES1p08soG%2F20261129%2FTehran1%2Fs3%2Faws4_request&X-Amz-Date=20261129T040202Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=9f0376fd4e208cfa1723ea296ea47ee797310ea7b7259712cd65d857a042db51
+HEAD: 403 Forbidden content-type=None
+playable response: 206 Partial Content content-type=Some("audio/mp4")
+test scraper::tests::test_get_stream_url_returns_playable_url ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+CARGO_TEST_EXIT=0
+```
+
+Configurable proxy CORS and production build:
+
+```text
+=== CORS_ORIGIN configurable ===
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: https://tapseda.example
+Vary: Origin
+{"ok":true}
+=== wildcard default ===
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+=== web:build:prod with .env.production ===
+WEB_BUILD_PROD_EXIT=0
+dist/assets/index-C9HsBaq3.js:https://tapseda-proxy.fly.dev/api
+=== tsc/build ===
+TSC_EXIT=0
+BUILD_EXIT=0
+```
+
+### PlayerContext — stream URL is refetched on every play
+
+```tsx
+const start = useCallback(
+  async (track: Track) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const token = ++loadTokenRef.current;
+    setError(null);
+    setCurrentTime(0);
+    setDuration(track.duration_seconds ?? track.duration ?? 0);
+    try {
+      const streamUrl = await getStreamUrl(track.slug);
+      if (token !== loadTokenRef.current) return;
+      audio.src = streamUrl;
+      audio.load();
+      await audio.play();
+```
+
+Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persisted.
 
 ### What works right now, honestly
 
-| path       | works | evidence |
-|------------|-------|----------|
-| desktop    | YES | `RUST_PROBE_EXIT=0`, `first slug: samilone-khodafez` |
-| web dev    | YES | `web dev: HTTP 200  bytes=48926` |
-| web prod (proxy) | YES | `proxy:  HTTP 200  bytes=48926`, `Access-Control-Allow-Origin` present |
-| web prod (direct) | NO (CORS) | `STILL NO CORS` on the canonical request |
-| mobile (android) | NOT TESTED | no Android SDK/NDK here |
-| mobile (ios)     | NOT TESTED | not macOS |
+| target | works now | how I know |
+|--------|-----------|------------|
+| desktop — network layer | yes | `cargo test test_get_stream_url_returns_playable_url`, `playable response: 206 Partial Content content-type=Some("audio/mp4")` |
+| desktop — window (UI) | untested | no display in this environment |
+| web dev | yes | `1 passed (19.5s)`, `AUDIO_STATE` `readyState:4`, `currentTime > 0` |
+| web prod (with deployed proxy) | yes | `curl http://localhost:8787/api/...` returned `200` + `Access-Control-Allow-Origin` header |
+| web prod (direct, no proxy) | no — CORS | `STILL NO CORS` on the canonical request |
+| android | untested | no SDK |
+| ios | untested | not macOS |
 
-Still not verified here: `npm run tauri:build` / production installers, `npm run tauri:dev` in this shell, Android builds, and iOS builds.
+Still not verified here: `npm run tauri:build` / production installers, `npm run tauri:dev` in this shell, a real deployed proxy URL (the user deploys), Android builds, and iOS builds.
 
 ## Commands
 
@@ -277,6 +385,8 @@ npm install
 npm run dev
 npm run build
 npm run web:build
+npm run web:build:prod
+npm run test:e2e
 npm run tauri:dev
 npm run tauri:build
 npm run tauri android init
