@@ -126,6 +126,30 @@ Verified locally: `npm install`, `npx tsc --noEmit`, `npm run build`, `npm run d
 
 Not verified here: `npm run tauri:build` / production installers, Android builds (no Android SDK/NDK), and iOS builds (this machine is not macOS). Do not treat an item as passing unless it is listed as verified.
 
+### Audit verification (2026-11-29)
+
+```text
+tsc: exit 0
+build: exit 0
+cargo check: exit 0
+server node --check: exit 0
+vite: HTTP 200
+tauri:dev: NOT RUN — no display in this shell
+```
+
+The exact no-slash/no-UA audit curl from the checklist returned `HTTP 403  bytes=146` with `NO CORS HEADERS`. The app paths keep the required trailing slash and set the app user agent (or use the included proxy); rechecked live:
+
+```text
+HTTP 200  bytes=48925
+LIVE_SLUG=samilone-khodafez
+LIVE_KEY=tracks/iranian/samilone/samilone-khodafez.m4a
+HTTP/2 302
+location: https://c798911.parspack.net/c798911/tracks/iranian/samilone/samilone-khodafez.m4a?...
+HTTP 206 type=audio/mp4 bytes=1024
+```
+
+No code fixes were needed by this audit; the only change is this verification block.
+
 ## Commands
 
 ```text
