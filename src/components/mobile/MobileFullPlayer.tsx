@@ -3,6 +3,7 @@ import type { TouchEvent } from "react";
 import { Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
 import { usePlayer } from "../../context/PlayerContext";
 import { artistName, formatTime, trackCover, trackDuration } from "../../types";
+import JalebiBars from "../JalebiBars";
 
 export default function MobileFullPlayer({ onClose }: { onClose: () => void }) {
   const {
@@ -47,12 +48,18 @@ export default function MobileFullPlayer({ onClose }: { onClose: () => void }) {
         <button type="button" className="icon-button mobile-touch" onClick={onClose} aria-label="Close player">
           <X size={22} />
         </button>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-text-muted">Now playing</p>
-        <span className="w-11" />
+        <div className="flex items-center gap-2">
+          <JalebiBars active={isPlaying} />
+          <p className="text-[10px] uppercase tracking-[0.08em] text-text-muted">Now playing</p>
+        </div>
+        <span className="w-[70px]" />
       </div>
 
       <div className="flex flex-1 flex-col items-center px-6 pb-10">
-        <div className="mt-3 flex aspect-square w-full max-w-[360px] items-center justify-center overflow-hidden rounded-xl bg-bg-elevated">
+        <div
+          className="jalebi-cover mt-3 flex aspect-square w-full max-w-[360px] items-center justify-center overflow-hidden rounded-xl bg-bg-elevated"
+          data-playing={isPlaying}
+        >
           {cover && !brokenCover ? (
             <img
               src={cover}

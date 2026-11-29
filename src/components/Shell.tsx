@@ -25,8 +25,9 @@ function DesktopShell({ data }: { data: AppData }) {
   const togglePanel = () => setPanelOpen((open) => !open);
 
   return (
-    <div className="flex h-full w-full flex-col bg-bg-base">
-      <div className="flex min-h-0 flex-1">
+    <div className="relative flex h-full w-full flex-col bg-bg-base">
+      <div className="jalebi-aurora" />
+      <div className="relative z-10 flex min-h-0 flex-1">
         <Sidebar data={data} />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar data={data} panelOpen={panelOpen} onTogglePanel={togglePanel} />
@@ -44,15 +45,18 @@ function MobileShell({ data }: { data: AppData }) {
   const [fullPlayer, setFullPlayer] = useState(false);
 
   return (
-    <div className="min-h-screen w-full bg-bg-base pb-[132px]">
-      {tab === "search" ? (
-        <MobileSearch data={data} onClose={() => setTab("home")} />
-      ) : (
-        <>
-          <MobileHeader onSearch={() => setTab("search")} />
-          <MobileHome data={data} tab={tab} />
-        </>
-      )}
+    <div className="relative min-h-screen w-full bg-bg-base pb-[132px]">
+      <div className="jalebi-aurora" />
+      <div className="relative z-10">
+        {tab === "search" ? (
+          <MobileSearch data={data} onClose={() => setTab("home")} />
+        ) : (
+          <>
+            <MobileHeader onSearch={() => setTab("search")} />
+            <MobileHome data={data} tab={tab} />
+          </>
+        )}
+      </div>
       <div className="fixed bottom-0 left-0 right-0 z-30">
         <MobileMiniPlayer onExpand={() => setFullPlayer(true)} />
         <MobileBottomTabs tab={tab} onChange={setTab} />

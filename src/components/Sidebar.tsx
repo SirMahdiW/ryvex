@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Home, Library, Search, Settings2, Play, Music2 } from "lucide-react";
+import { ExternalLink, Home, Library, Search, Settings2, Play, Music2 } from "lucide-react";
 import { usePlayer } from "../context/PlayerContext";
 import { useIsTauri } from "../lib/useIsTauri";
-import { formatTime, trackCover } from "../types";
+import { APOLLO_STATION_URL, formatTime, trackCover } from "../types";
 import type { AppData, Track } from "../types";
 
 export default function Sidebar({ data }: { data: AppData }) {
@@ -127,6 +127,14 @@ export default function Sidebar({ data }: { data: AppData }) {
             <p className="pb-1 text-text-primary">{isTauri ? "Desktop bridge" : "Web proxy"}</p>
             <p>Transport: {isTauri ? "Rust scraper" : "VITE_API_BASE / /api"}</p>
             <p>Volume is saved locally.</p>
+            <a
+              className="mt-2 inline-flex items-center gap-1 text-accent hover:underline"
+              href={APOLLO_STATION_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Discover Apollo Music <ExternalLink size={11} />
+            </a>
           </div>
         ) : null}
         <div className="flex items-center justify-between">

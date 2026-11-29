@@ -292,8 +292,103 @@ input,
     min-height: 44px;
   }
 
+  .jalebi-aurora {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(59, 130, 246, 0.14), transparent 38%),
+      radial-gradient(circle at 88% 82%, rgba(96, 165, 250, 0.1), transparent 42%),
+      radial-gradient(circle at 60% 50%, rgba(59, 130, 246, 0.05), transparent 55%);
+    animation: jalebi-drift 22s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  .jalebi-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    width: 18px;
+    height: 14px;
+    flex: 0 0 18px;
+  }
+
+  .jalebi-bars > span {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transform: scaleY(0.25);
+    transform-origin: bottom;
+    opacity: 0.55;
+  }
+
+  .jalebi-bars-active > span {
+    opacity: 1;
+    animation: jalebi-swirl 900ms ease-in-out infinite alternate;
+  }
+
+  .jalebi-bars-active > span:nth-child(2) {
+    animation-delay: 120ms;
+    background: var(--accent-hover);
+  }
+
+  .jalebi-bars-active > span:nth-child(3) {
+    animation-delay: 240ms;
+  }
+
+  .jalebi-bars-active > span:nth-child(4) {
+    animation-delay: 60ms;
+    background: var(--accent-hover);
+  }
+
+  .jalebi-cover {
+    position: relative;
+    box-shadow:
+      0 0 0 1px var(--border-strong),
+      0 18px 56px -28px rgba(59, 130, 246, 0.65);
+    transition: box-shadow 150ms ease-out;
+  }
+
+  .jalebi-cover[data-playing="true"] {
+    box-shadow:
+      0 0 0 1px rgba(96, 165, 250, 0.55),
+      0 0 34px -6px rgba(59, 130, 246, 0.45),
+      0 18px 56px -24px rgba(59, 130, 246, 0.8);
+  }
+
   .now-playing-panel {
     width: 340px;
+  }
+}
+
+@keyframes jalebi-swirl {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes jalebi-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1%, 0) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jalebi-aurora,
+  .jalebi-bars-active > span {
+    animation: none;
+  }
+
+  .jalebi-bars-active > span {
+    transform: scaleY(0.75);
   }
 }
 

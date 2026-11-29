@@ -47,6 +47,25 @@ NO CORS HEADERS — web needs proxy
 
 Using the canonical trailing-slash path with a browser UA gives `200` but still **no `Access-Control-Allow-Origin`** (only `Vary: Cookie, origin`). Therefore the web build requires a proxy; public CORS proxies (cors.sh, allorigins) are not used.
 
+### Apollo Station companion link
+
+`https://apollostation.app/` was audited live and is linked from the app's Settings panel as `Discover Apollo Music`. It is **not** used as a data source: its public site has no track/chart API.
+
+```text
+GET /robots.txt            -> 200 "Disallow: /api/"
+GET /api                   -> 404 text/html
+GET /api/charts            -> 404 text/html
+GET /api/tracks            -> 404 text/html
+GET /api/search?q=test     -> 404 text/html
+GET /_next/static/chunks/* -> only store links + Firebase analytics (litetubeapp), no music endpoints
+```
+
+TapSeda remains the only playback backend, so the existing transport, schema and single-`<audio>` rules are unchanged.
+
+### Visual flourish ("jalebi")
+
+The dark blue identity is unchanged, but the UI now has a slow drifting blue aurora, a blue glow around the active cover, and a four-bar equalizer that animates only while audio is actually playing. All motion is disabled under `prefers-reduced-motion` and all interaction transitions remain 150ms ease-out.
+
 ## Setup
 
 Prerequisites: Node.js 18+, Rust stable, and Tauri 2 system dependencies.

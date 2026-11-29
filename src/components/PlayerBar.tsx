@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { usePlayer } from "../context/PlayerContext";
 import { artistName, formatTime, trackCover, trackDuration } from "../types";
+import JalebiBars from "./JalebiBars";
 
 interface PlayerBarProps {
   panelOpen: boolean;
@@ -45,7 +46,7 @@ export default function PlayerBar({ panelOpen, onTogglePanel }: PlayerBarProps) 
   const progress = total > 0 ? Math.min(100, (currentTime / total) * 100) : 0;
 
   return (
-    <footer className="relative flex h-[90px] shrink-0 items-center gap-5 border-t border-border-strong bg-bg-surface px-5">
+    <footer className="relative z-10 flex h-[90px] shrink-0 items-center gap-5 border-t border-border-strong bg-bg-surface px-5">
       {error ? (
         <div className="absolute bottom-[96px] left-1/2 z-40 flex max-w-[560px] -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/50 bg-bg-elevated px-4 py-3 shadow-xl">
           <span className="text-[12px] text-danger">{error}</span>
@@ -64,7 +65,10 @@ export default function PlayerBar({ panelOpen, onTogglePanel }: PlayerBarProps) 
               ) : null}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold">{currentTrack.title}</p>
+              <p className="flex items-center gap-2 text-[13px] font-semibold">
+                <JalebiBars active={isPlaying} />
+                <span className="truncate">{currentTrack.title}</span>
+              </p>
               <p className="truncate text-[12px] text-text-secondary">{artistName(currentTrack)}</p>
             </div>
           </>

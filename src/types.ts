@@ -108,3 +108,9 @@ export function artistName(track: Track): string {
   const names = [track.artist.name, ...track.secondary_artists.map((artist) => artist.name)];
   return names.filter(Boolean).join(", ");
 }
+
+/**
+ * Apollo Station is a music-discovery companion, not a data source: its public
+ * site exposes no track API (robots.txt disallows /api/ and /api/* return 404).
+ */
+export const APOLLO_STATION_URL = "https://apollostation.app/";

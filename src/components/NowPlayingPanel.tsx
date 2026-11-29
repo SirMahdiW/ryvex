@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Music2, X } from "lucide-react";
 import { usePlayer } from "../context/PlayerContext";
+import JalebiBars from "./JalebiBars";
 import { artistName, trackCover } from "../types";
 
 export default function NowPlayingPanel({ onClose }: { onClose: () => void }) {
-  const { currentTrack, queue, play } = usePlayer();
+  const { currentTrack, isPlaying, queue, play } = usePlayer();
   const [brokenCover, setBrokenCover] = useState(false);
   const cover = currentTrack ? trackCover(currentTrack, "large") : null;
   const position = currentTrack ? queue.findIndex((track) => track.id === currentTrack.id) : -1;
@@ -13,7 +14,10 @@ export default function NowPlayingPanel({ onClose }: { onClose: () => void }) {
   return (
     <aside className="now-playing-panel flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-border-subtle bg-bg-elevated p-5">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] uppercase tracking-[0.08em] text-text-muted">Now playing</p>
+        <div className="flex items-center gap-2">
+          <JalebiBars active={isPlaying} />
+          <p className="text-[11px] uppercase tracking-[0.08em] text-text-muted">Now playing</p>
+        </div>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close panel">
           <X size={16} />
         </button>
@@ -21,7 +25,10 @@ export default function NowPlayingPanel({ onClose }: { onClose: () => void }) {
 
       {currentTrack ? (
         <>
-          <div className="mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-bg-surface">
+          <div
+            className="jalebi-cover mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-bg-surface"
+            data-playing={isPlaying}
+          >
             {cover && !brokenCover ? (
               <img
                 src={cover}
