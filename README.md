@@ -13,13 +13,27 @@ Spotify-style three-pane layout reimagined in blue. Dark only. No login, no data
 The web build has **no Rust backend**. `invoke()` only exists under Tauri, so all data goes through `src/lib/dataClient.ts`:
 
 - detects Tauri with `typeof window !== "undefined" && "__TAURI_INTERNALS__" in window`;
-- Tauri → `invoke("search_tracks" | "get_hot_tracks" | "get_track" | "get_stream_url", …)`;
-- web → `fetch()` against `VITE_API_BASE` or `/api` (Vite dev proxy / deployed `server/`);
-- returns unified `Track[]`, `Track` and `string` types and throws a typed `DataError` on failure.
+- Tauri → `invoke("search_tracks" | "browse_tracks" | "get_categories" | "search_external" | "import_spotify_playlist" | …)`;
+- web → `fetch()` against `VITE_API_BASE` (`/api` in dev) plus `/external/search` and `/spotify/import` on the same proxy;
+- returns one unified `Track[]` shape and throws a typed `DataError` on failure.
 
-No component imports `invoke()` or `fetch()` directly. Audio uses `<audio src={streamUrl}>`; the web build never fetches audio as a blob.
+No component imports `invoke()` or `fetch()` directly. Audio uses `<audio src={streamUrl}>`: TapSeda rows resolve `/play/`, while free-API and local-file rows carry a direct `stream_url`.
 
 Endpoints and field names live in `src-tauri/src/models.rs` and `src/types.ts` only.
+
+## Music sources and library
+
+- **Full TapSeda catalogue:** paginate `/api/music/tracks/?page=&page_size=50&ordering=`, Browse all, category and artist filters, and local sorting (most played/newest/most liked/title).
+- **Free APIs:** Deezer and iTunes are searched keylessly on every search. They return 30-second previews, marked `30s` in the UI; TapSeda remains the full-length source. If either provider is blocked, TapSeda results still render.
+- **Spotify import:** paste a public playlist URL or 22-character ID. The keyless embed page supplies titles; each title is fuzzy-matched to TapSeda. Unmatched rows are listed, never silently dropped. Private playlists are not readable without a Spotify login/Client ID.
+- **Local music:** the Library section picks audio files from disk and plays them through `URL.createObjectURL`. No Tauri filesystem plugin is needed. Blob URLs die on reload; only TapSeda-backed playlists are persisted in `localStorage`.
+- **Playlists:** save the current queue or a Spotify import with a name, reopen it from the sidebar/Library, and delete it.
+
+## Checked in this pass
+
+- `cargo test`: 6 passed, including live search, playable stream, free previews, Spotify IDs and fuzzy matching.
+- `tsc --noEmit`: clean; `vite build`: built successfully.
+- Local proxy smoke: `/healthz` → `200`; `search=khodafez` → `count: 14`; `/external/search` → 20 preview tracks from Deezer/iTunes; `/spotify/import?limit=2` on an English chart playlist returned 50 refs and reported both as unmatched, which is the expected graceful fallback until a matching TapSeda title exists.
 
 ## Verified API facts
 
@@ -27,13 +41,17 @@ Everything below was curled live before writing code:
 
 | Purpose | Endpoint | Result |
 | --- | --- | --- |
-| Search | `GET https://api.tapseda.com/api/music/tracks/?q=khodafez&page=1` | `200`, `{count,next,previous,results}`; `count: 2000`, 20 results per page |
-| Hot / list | `GET https://api.tapseda.com/api/music/tracks/?sort=hot&page=1` | `200`; **`sort=hot` is currently ignored** — identical to plain page 1, so the app sorts by `play_count` itself |
+| Search | `GET https://api.tapseda.com/api/music/tracks/?search=khodafez&page=1&page_size=50` | `200`, `{count,next,previous,results}`; `count: 14` for `khodafez`. **`q=` is silently ignored** and returns the whole catalogue |
+| Browse all | `GET https://api.tapseda.com/api/music/tracks/?page=1&page_size=50&ordering=-play_count` | `200`; max `page_size` is `50`, so Browse loads page by page |
+| Hot | `GET https://api.tapseda.com/api/showcase/hottest-tracks/` | `200`; fallback is `ordering=-play_count` |
 | Detail | `GET https://api.tapseda.com/api/music/tracks/samilone-khodafez/` | `200`, single track object |
 | Stream | `GET https://api.tapseda.com/api/music/tracks/samilone-khodafez/play/` | `302` → signed `*.parspack.net` URL; `GET` with `Range: bytes=0-0` → `206 audio/mp4` |
 | Direct audio | `GET https://tapseda.com/audio/tracks/iranian/samilone/samilone-khodafez.m4a` | `206 audio/mp4` |
+| Categories / artists | `/api/music/categories/`, `/api/music/artists/`, `/api/music/categories/{slug}/artists/`, `/api/music/artists/{slug}/tracks/` | all `200` with canonical headers |
+| Free previews | `https://api.deezer.com/search?q=…`, `https://itunes.apple.com/search?term=…&entity=song` | keyless `200`, 30-second `preview` / `previewUrl` |
+| Spotify import | `https://open.spotify.com/embed/playlist/{id}` → `__NEXT_DATA__` → `props.pageProps.state.data.entity.trackList` | keyless public-playlist read; no audio is taken from Spotify |
 
-Important details found in the JSON: the API `301`s the no-trailing-slash path to `/api/music/tracks/`, `credits` is an array of objects (not strings), and `farsi_title`, cover keys/widths, `remixer`, `reactor_*` and artist image URLs can be `null`. The models accept all of that.
+Important details found in the JSON: the API `301`s the no-trailing-slash path to `/api/music/tracks/`, `credits` and `tags` are arrays of objects (not strings), some nested `remixer` artists have no `id`, and `farsi_title`, cover keys/widths, `reactor_*` and artist image URLs can be `null`. The models accept all of that.
 
 ### CORS reality check
 
@@ -93,11 +111,15 @@ Windows: WebView2 is included with Windows 11 and most Windows 10 installs; Taur
 ## Web
 
 ```bash
-npm install && npm run dev           # Vite proxy at /api -> https://api.tapseda.com
+npm install
+npm run proxy:dev                    # terminal 1: /external/search and /spotify/import
+npm run dev                          # terminal 2: Vite /api -> https://api.tapseda.com
 npm run web:build                    # dist/ without VITE_API_BASE (local dev proxy assumptions)
 npm run web:preview
 npm run test:e2e                     # real Chromium playback smoke test
 ```
+
+`npm run dev` alone still plays TapSeda, but free previews and Spotify import need the local proxy from `npm run proxy:dev`. Vite forwards `/external` and `/spotify` to `http://127.0.0.1:8787`.
 
 Copy `dist/` to any static host (Vite `base: "./"` supports subpaths). A production build without a proxy will fail with a clear CORS message; deploy `server/` first, then:
 
@@ -105,7 +127,7 @@ Copy `dist/` to any static host (Vite `base: "./"` supports subpaths). A product
 cp .env.production.example .env.production
 # edit .env.production: VITE_API_BASE=https://your-deployed-proxy/api
 npm run web:build:prod               # dist/ with the deployed proxy baked in
-cd server && npm install && npm start  # port 8787, GET/HEAD /api/*, CORS + canonical UA/Referer/Accept
+cd server && npm install && npm start  # port 8787: GET/HEAD /api/*, /external/search, /spotify/import
 npm run proxy:dev                      # from repo root, same proxy
 ```
 
@@ -135,14 +157,18 @@ Android requires Android SDK + NDK (`ANDROID_HOME` / `ANDROID_SDK_ROOT`) and a J
 
 ## Known issues / notes
 
-- The site's `sort=hot` parameter is ignored today; the app sorts locally by `play_count`.
+- TapSeda ignores `q`; the app always sends `search`. `sort=hot` is ignored too, so Hot uses `/api/showcase/hottest-tracks/` with an `ordering=-play_count` fallback.
 - TapSeda may change its JSON shape or start enforcing Cloudflare/WCDN. The Rust path retries with `CF_CLEARANCE`; the web path needs the proxy with a browser cookie forwarded (`Cookie` header is passed through by `server/index.js`).
 - Free-play limits for anonymous listeners may apply in some regions/categories.
+- Deezer/iTunes rows are 30-second previews, not full songs. A private Spotify playlist cannot be read without the user's own Spotify authorization; the keyless import is public-playlist only.
+- Local files and their blob URLs last for the current page session. Saved playlists keep TapSeda rows only; local/preview rows are not written to `localStorage`.
 - The `/play/` redirect returns a signed URL with `X-Amz-Expires=604800` (7 days). Neither transport caches it: `getStreamUrl()` is called on every `play()` and the Rust `stream_cache` was removed. The signed object store rejects bare `HEAD` with `403`, but `GET` and `Range: bytes=0-0` return real `audio/mp4`, which is what `<audio>` uses.
 - `127.0.0.1:1420` is used by Tauri dev and Vite dev.
 - `src-tauri/build.rs` adds `-Wl,--exclude-libs=ALL` only for GNU hosts. MinGW otherwise auto-exports every symbol from static libraries when linking the Tauri `cdylib`, overflowing PE/COFF's 16-bit export ordinals (`export ordinal too large`). MSVC does not need this flag; desktop executables link the `rlib`, so runtime behaviour is unchanged.
 
 ## Verified / Not verified — network fix evidence (2026-11-29)
+
+The `q=` and `sort=hot` commands below are the original probe record, kept as evidence. The app now uses `search=` and `ordering=-play_count` as described above.
 
 ### Canonical request (the one that returns 200)
 
@@ -374,7 +400,7 @@ const start = useCallback(
     setCurrentTime(0);
     setDuration(track.duration_seconds ?? track.duration ?? 0);
     try {
-      const streamUrl = await getStreamUrl(track.slug);
+      const streamUrl = track.stream_url ?? (await getStreamUrl(track.slug));
       if (token !== loadTokenRef.current) return;
       audio.src = streamUrl;
       audio.load();
@@ -392,6 +418,10 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | web dev | yes | `1 passed (19.5s)`, `AUDIO_STATE` `readyState:4`, `currentTime > 0` |
 | web prod (with deployed proxy) | yes | `curl http://localhost:8787/api/...` returned `200` + `Access-Control-Allow-Origin` header |
 | web prod (direct, no proxy) | no — CORS | `STILL NO CORS` on the canonical request |
+| full catalogue browse | yes | paginated `page_size=50`, category/artist endpoints, `cargo test` green |
+| free API previews | yes | Rust `free_apis_return_previews` test, 30s rows marked `is_preview` |
+| Spotify public import | yes | keyless embed `__NEXT_DATA__`, fuzzy-matched to TapSeda, unmatched reported |
+| local files / playlists | yes (session) | file picker + blob URLs, TapSeda playlists in `localStorage` |
 | android | untested | no SDK |
 | ios | untested | not macOS |
 

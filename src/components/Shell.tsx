@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { useIsMobile } from "../lib/useIsMobile";
 import type { AppData } from "../types";
+import BrowseView from "./BrowseView";
+import LibraryView from "./LibraryView";
 import MainContent from "./MainContent";
 import NowPlayingPanel from "./NowPlayingPanel";
 import PlayerBar from "./PlayerBar";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import MobileBottomTabs from "./mobile/MobileBottomTabs";
+import type { MobileTab } from "./mobile/MobileBottomTabs";
 import MobileFullPlayer from "./mobile/MobileFullPlayer";
 import MobileHeader from "./mobile/MobileHeader";
 import MobileHome from "./mobile/MobileHome";
 import MobileMiniPlayer from "./mobile/MobileMiniPlayer";
 import MobileSearch from "./mobile/MobileSearch";
-
-type MobileTab = "home" | "search" | "library";
 
 export default function Shell({ data }: { data: AppData }) {
   const isMobile = useIsMobile();
@@ -44,6 +45,13 @@ function MobileShell({ data }: { data: AppData }) {
   const [tab, setTab] = useState<MobileTab>("home");
   const [fullPlayer, setFullPlayer] = useState(false);
 
+  const changeTab = (next: MobileTab) => {
+    setTab(next);
+    if (next === "browse" && data.section !== "browse") data.openBrowse();
+    else if (next === "library") data.openLibrary();
+    else if (next === "home" && data.section !== "home") data.goHome();
+  };
+
   return (
     <div className="relative min-h-screen w-full bg-bg-base pb-[132px]">
       <div className="jalebi-aurora" />
@@ -53,13 +61,21 @@ function MobileShell({ data }: { data: AppData }) {
         ) : (
           <>
             <MobileHeader onSearch={() => setTab("search")} />
-            <MobileHome data={data} tab={tab} />
+            <div className="px-4 py-5">
+              {tab === "browse" ? (
+                <BrowseView data={data} mobile />
+              ) : tab === "library" ? (
+                <LibraryView data={data} mobile />
+              ) : (
+                <MobileHome data={data} />
+              )}
+            </div>
           </>
         )}
       </div>
       <div className="fixed bottom-0 left-0 right-0 z-30">
         <MobileMiniPlayer onExpand={() => setFullPlayer(true)} />
-        <MobileBottomTabs tab={tab} onChange={setTab} />
+        <MobileBottomTabs tab={tab} onChange={changeTab} />
       </div>
       {fullPlayer ? <MobileFullPlayer onClose={() => setFullPlayer(false)} /> : null}
     </div>

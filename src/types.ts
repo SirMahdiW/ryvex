@@ -17,6 +17,12 @@ export interface Credit {
   artist: Artist;
 }
 
+export interface Tag {
+  id: number;
+  name: string;
+  slug: string;
+}
+
 export interface Track {
   id: number;
   title: string;
@@ -47,7 +53,7 @@ export interface Track {
   cover_large_url: string | null;
   cover_is_fallback: boolean | null;
   play_url: string | null;
-  tags: string[];
+  tags: Tag[];
   credits: Credit[];
   play_count: number;
   like_count: number;
@@ -58,6 +64,11 @@ export interface Track {
   listen_access: string | null;
   created_at: string | null;
   updated_at: string | null;
+  source: string;
+  external_id: string | null;
+  stream_url: string | null;
+  external_url: string | null;
+  is_preview: boolean;
 }
 
 export interface TrackListResponse {
@@ -67,20 +78,91 @@ export interface TrackListResponse {
   results: Track[];
 }
 
+export interface Category {
+  id: number;
+  name: string;
+  farsi_name: string | null;
+  slug: string;
+  description: string;
+  artist_count: number;
+}
+
+export interface Page<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface SpotifyRef {
+  title: string;
+  artist: string;
+  duration_ms: number | null;
+}
+
+export interface PlaylistImport {
+  name: string;
+  source_url: string;
+  tracks: Track[];
+  unmatched: SpotifyRef[];
+  total: number;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  tracks: Track[];
+  created_at: number;
+}
+
+export type Section = "home" | "results" | "browse" | "library";
+export type BrowseFilter = { kind: "all" } | { kind: "category" | "artist"; slug: string };
+
+export interface ImportState {
+  loading: boolean;
+  url: string;
+  result: PlaylistImport | null;
+  error: string | null;
+}
+
 export interface AppData {
   hotTracks: Track[];
   results: Track[];
+  freeResults: Track[];
   query: string;
   loading: boolean;
   error: string | null;
   isSearch: boolean;
   canBack: boolean;
   canForward: boolean;
+  section: Section;
+  categories: Category[];
+  trends: Artist[];
+  browseTracks: Track[];
+  browseArtists: Artist[];
+  browsePage: number;
+  browseCount: number;
+  browseOrder: string;
+  browseFilter: BrowseFilter;
+  localTracks: Track[];
+  playlists: Playlist[];
+  activePlaylistId: string | null;
+  importing: ImportState;
   search: (query: string) => void;
   refresh: () => void;
   goHome: () => void;
   back: () => void;
   forward: () => void;
+  openBrowse: (filter?: BrowseFilter) => void;
+  loadMoreBrowse: () => void;
+  setBrowseOrder: (ordering: string) => void;
+  openLibrary: () => void;
+  addLocalTracks: (tracks: Track[]) => void;
+  savePlaylist: (name: string, tracks: Track[]) => void;
+  openPlaylist: (id: string) => void;
+  deletePlaylist: (id: string) => void;
+  setImportUrl: (url: string) => void;
+  runImport: () => void;
 }
 
 export function trackCover(track: Track, size: "thumbnail" | "medium" | "large" = "medium"): string | null {

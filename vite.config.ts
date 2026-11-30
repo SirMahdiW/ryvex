@@ -25,6 +25,10 @@ export default defineConfig({
           });
         },
       },
+      // Free providers and Spotify import live in the local Express server.
+      // Start it with `npm run proxy:dev` alongside `npm run dev`.
+      "/external": { target: "http://127.0.0.1:8787", changeOrigin: true },
+      "/spotify": { target: "http://127.0.0.1:8787", changeOrigin: true },
     },
   },
   clearScreen: false,

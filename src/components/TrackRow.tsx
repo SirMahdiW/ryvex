@@ -29,7 +29,8 @@ export default function TrackRow({ track, index, queue, active, onPlay, mobile =
     setDetailsError(null);
     setDetailsLoading(true);
     try {
-      setDetails(await getTrack(track.slug));
+      // Preview/local rows are self-contained; only TapSeda slugs have detail endpoints.
+      setDetails(track.source !== "tapseda" || track.stream_url ? track : await getTrack(track.slug));
     } catch (error) {
       setDetailsError(error instanceof Error ? error.message : "Could not load details.");
     } finally {
@@ -70,6 +71,11 @@ export default function TrackRow({ track, index, queue, active, onPlay, mobile =
         </div>
         <div className="flex items-center justify-end gap-1">
           <span className="font-mono text-[11px] text-text-muted">{formatTime(trackDuration(track))}</span>
+          {track.is_preview ? (
+            <span className="rounded border border-accent/40 px-1.5 py-0.5 font-mono text-[9px] uppercase text-accent" title="Free API preview, about 30 seconds">
+              30s
+            </span>
+          ) : null}
           <div className="relative">
             <button
               type="button"
@@ -133,6 +139,18 @@ export default function TrackRow({ track, index, queue, active, onPlay, mobile =
                 <dd className="font-mono">{details.like_count}</dd>
                 <dt className="text-text-muted">Slug</dt>
                 <dd className="truncate font-mono">{details.slug}</dd>
+                <dt className="text-text-muted">Source</dt>
+                <dd>{details.source}</dd>
+                {details.external_url ? (
+                  <>
+                    <dt className="text-text-muted">Origin</dt>
+                    <dd className="truncate">
+                      <a className="text-accent hover:underline" href={details.external_url} target="_blank" rel="noreferrer">
+                        Open page
+                      </a>
+                    </dd>
+                  </>
+                ) : null}
               </dl>
             ) : null}
           </div>

@@ -63,7 +63,7 @@ export default function MobileSearch({ data, onClose }: { data: AppData; onClose
             <div className="overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
               {data.results.map((track, index) => (
                 <TrackRow
-                  key={track.id}
+                  key={`${track.source}-${track.id}-${index}`}
                   track={track}
                   index={index}
                   queue={data.results}
@@ -74,7 +74,27 @@ export default function MobileSearch({ data, onClose }: { data: AppData; onClose
               ))}
             </div>
             {!data.loading && data.results.length === 0 && !data.error ? (
-              <p className="mt-5 text-[13px] text-text-secondary">No results found.</p>
+              <p className="mt-5 text-[13px] text-text-secondary">No TapSeda results found.</p>
+            ) : null}
+            {data.freeResults.length > 0 ? (
+              <div className="mt-7">
+                <p className="mb-3 text-[12px] text-text-secondary">
+                  Free API previews (Deezer / iTunes), about 30 seconds each
+                </p>
+                <div className="overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
+                  {data.freeResults.map((track, index) => (
+                    <TrackRow
+                      key={`${track.source}-${track.id}-${index}`}
+                      track={track}
+                      index={index}
+                      queue={data.freeResults}
+                      active={currentTrack?.id === track.id}
+                      onPlay={() => play(track, data.freeResults)}
+                      mobile
+                    />
+                  ))}
+                </div>
+              </div>
             ) : null}
           </>
         ) : (

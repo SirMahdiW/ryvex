@@ -10,6 +10,7 @@ interface TopBarProps {
 
 export default function TopBar({ data, panelOpen, onTogglePanel }: TopBarProps) {
   const isTauri = useIsTauri();
+  const label = data.section === "browse" ? "Browse" : data.section === "library" ? "Library" : data.isSearch ? "Search" : "Home";
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-border-subtle bg-bg-base/95 px-6 backdrop-blur">
@@ -27,7 +28,7 @@ export default function TopBar({ data, panelOpen, onTogglePanel }: TopBarProps) 
           <ChevronRight size={18} />
         </button>
         <div className="ml-2 truncate text-[13px] text-text-secondary">
-          <span className="text-text-muted">{data.isSearch ? "Search" : "Home"}</span>
+          <span className="text-text-muted">{label}</span>
           {data.isSearch ? <span> / {data.query}</span> : null}
         </div>
       </div>

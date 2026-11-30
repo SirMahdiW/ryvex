@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ExternalLink, Home, Library, Search, Settings2, Play, Music2 } from "lucide-react";
+import { Compass, ExternalLink, Home, Library, ListMusic, Search, Settings2, Play, Music2 } from "lucide-react";
 import { usePlayer } from "../context/PlayerContext";
 import { useIsTauri } from "../lib/useIsTauri";
 import { APOLLO_STATION_URL, formatTime, trackCover } from "../types";
@@ -50,7 +50,7 @@ export default function Sidebar({ data }: { data: AppData }) {
       </div>
 
       <nav className="flex flex-col gap-1 px-3">
-        <button type="button" className="nav-row" data-active={!data.isSearch} onClick={data.goHome} title="Home">
+        <button type="button" className="nav-row" data-active={data.section === "home"} onClick={data.goHome} title="Home">
           <Home size={17} />
           <span className="sidebar-label text-[13px]">Home</span>
         </button>
@@ -61,14 +61,52 @@ export default function Sidebar({ data }: { data: AppData }) {
         <button
           type="button"
           className="nav-row"
-          data-active={showLibrary}
-          onClick={() => setShowLibrary((value) => !value)}
+          data-active={data.section === "browse"}
+          onClick={() => data.openBrowse()}
+          title="Browse the full catalogue"
+        >
+          <Compass size={17} />
+          <span className="sidebar-label text-[13px]">Browse all</span>
+        </button>
+        <button
+          type="button"
+          className="nav-row"
+          data-active={data.section === "library"}
+          onClick={data.openLibrary}
           title="Your Library"
         >
           <Library size={17} />
           <span className="sidebar-label text-[13px]">Your Library</span>
         </button>
+        <button
+          type="button"
+          className="nav-row"
+          data-active={showLibrary}
+          onClick={() => setShowLibrary((value) => !value)}
+          title="Session queue"
+        >
+          <ListMusic size={17} />
+          <span className="sidebar-label text-[13px]">Queue</span>
+        </button>
       </nav>
+
+      {data.playlists.length > 0 ? (
+        <div className="sidebar-label mx-3 mt-3 max-h-32 overflow-y-auto rounded-md border border-border-subtle bg-bg-surface p-2">
+          <p className="px-1 pb-1 text-[11px] uppercase tracking-[0.08em] text-text-muted">Playlists</p>
+          {data.playlists.map((playlist) => (
+            <button
+              key={playlist.id}
+              type="button"
+              className="flex w-full items-center gap-2 rounded px-1 py-1.5 text-left text-[12px] hover:bg-bg-hover"
+              onClick={() => data.openPlaylist(playlist.id)}
+            >
+              <Music2 size={12} className="shrink-0 text-text-muted" />
+              <span className="truncate">{playlist.name}</span>
+              <span className="ml-auto font-mono text-[10px] text-text-muted">{playlist.tracks.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {showLibrary ? (
         <div className="sidebar-label mx-3 mt-4 min-h-0 flex-1 overflow-y-auto rounded-md border border-border-subtle bg-bg-surface p-2">

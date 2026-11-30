@@ -170,6 +170,12 @@ input,
     color: var(--text-primary);
   }
 
+  .chip[data-active="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
   .card {
     width: 160px;
     flex: 0 0 160px;

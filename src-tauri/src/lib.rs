@@ -18,7 +18,15 @@ pub fn run() {
             commands::search_tracks,
             commands::get_hot_tracks,
             commands::get_track,
-            commands::get_stream_url
+            commands::get_stream_url,
+            commands::browse_tracks,
+            commands::get_categories,
+            commands::get_artists,
+            commands::get_artist_tracks,
+            commands::get_category_artists,
+            commands::get_trending_artists,
+            commands::search_external,
+            commands::import_spotify_playlist
         ])
         .run(tauri::generate_context!())
         .expect("error while running tapseda-player");

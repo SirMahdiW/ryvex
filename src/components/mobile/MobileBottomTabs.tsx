@@ -1,6 +1,6 @@
-import { Home, Library, Search } from "lucide-react";
+import { Compass, Home, Library, Search } from "lucide-react";
 
-type MobileTab = "home" | "search" | "library";
+export type MobileTab = "home" | "browse" | "search" | "library";
 
 interface MobileBottomTabsProps {
   tab: MobileTab;
@@ -9,6 +9,7 @@ interface MobileBottomTabsProps {
 
 const tabs: Array<{ id: MobileTab; label: string; icon: typeof Home }> = [
   { id: "home", label: "Home", icon: Home },
+  { id: "browse", label: "Browse", icon: Compass },
   { id: "search", label: "Search", icon: Search },
   { id: "library", label: "Library", icon: Library },
 ];

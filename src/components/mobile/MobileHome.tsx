@@ -4,39 +4,11 @@ import type { AppData } from "../../types";
 import TrackCard from "../TrackCard";
 import TrackRow from "../TrackRow";
 
-type MobileTab = "home" | "search" | "library";
-
-export default function MobileHome({ data, tab }: { data: AppData; tab: MobileTab }) {
-  const { queue, currentTrack, play } = usePlayer();
-
-  if (tab === "library") {
-    return (
-      <main className="px-4 py-5">
-        <h2 className="section-title">Your library</h2>
-        <p className="mt-3 text-[12px] text-text-secondary">Tracks you queued in this session.</p>
-        <div className="mt-4 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
-          {queue.length === 0 ? (
-            <p className="p-4 text-[13px] text-text-secondary">Nothing queued yet. Tap a track to start playing.</p>
-          ) : (
-            queue.map((track, index) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                index={index}
-                queue={queue}
-                active={currentTrack?.id === track.id}
-                onPlay={() => play(track, queue)}
-                mobile
-              />
-            ))
-          )}
-        </div>
-      </main>
-    );
-  }
+export default function MobileHome({ data }: { data: AppData }) {
+  const { currentTrack, play } = usePlayer();
 
   return (
-    <main className="px-4 py-5">
+    <main>
       {data.error ? (
         <div role="alert" className="mb-5 rounded-lg border border-danger/40 bg-danger/10 p-3">
           <div className="flex items-start gap-2">

@@ -81,7 +81,7 @@ export function PlayerProvider({
       setCurrentTime(0);
       setDuration(track.duration_seconds ?? track.duration ?? 0);
       try {
-        const streamUrl = await getStreamUrl(track.slug);
+        const streamUrl = track.stream_url ?? (await getStreamUrl(track.slug));
         if (token !== loadTokenRef.current) return;
         audio.src = streamUrl;
         audio.load();

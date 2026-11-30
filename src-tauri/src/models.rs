@@ -5,10 +5,13 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Artist {
+    #[serde(default)]
     pub id: i64,
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub farsi_name: Option<String>,
+    #[serde(default)]
     pub slug: String,
     #[serde(default)]
     pub is_verified: bool,
@@ -22,11 +25,23 @@ pub struct Artist {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Credit {
+    #[serde(default)]
     pub id: i64,
+    #[serde(default)]
     pub role: String,
     #[serde(default)]
     pub role_display: Option<String>,
     pub artist: Artist,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tag {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,7 +100,7 @@ pub struct Track {
     #[serde(default)]
     pub play_url: Option<String>,
     #[serde(default)]
-    pub tags: Vec<String>,
+    pub tags: Vec<Tag>,
     #[serde(default)]
     pub credits: Vec<Credit>,
     #[serde(default)]
@@ -106,6 +121,70 @@ pub struct Track {
     pub created_at: Option<String>,
     #[serde(default)]
     pub updated_at: Option<String>,
+    /// Provider that produced the row: tapseda, deezer, itunes or spotify.
+    #[serde(default = "default_source")]
+    pub source: String,
+    #[serde(default)]
+    pub external_id: Option<String>,
+    /// Direct playable URL. Preview providers and local files use this instead
+    /// of the TapSeda play endpoint.
+    #[serde(default)]
+    pub stream_url: Option<String>,
+    #[serde(default)]
+    pub external_url: Option<String>,
+    /// True for the 30 second previews returned by the free metadata APIs.
+    #[serde(default)]
+    pub is_preview: bool,
+}
+
+fn default_source() -> String {
+    "tapseda".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub farsi_name: Option<String>,
+    pub slug: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub artist_count: i64,
+}
+
+fn empty_results<T>() -> Vec<T> {
+    Vec::new()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Page<T> {
+    #[serde(default)]
+    pub count: usize,
+    #[serde(default)]
+    pub next: Option<String>,
+    #[serde(default)]
+    pub previous: Option<String>,
+    #[serde(default = "empty_results")]
+    pub results: Vec<T>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpotifyRef {
+    pub title: String,
+    pub artist: String,
+    #[serde(default)]
+    pub duration_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaylistImport {
+    pub name: String,
+    pub source_url: String,
+    pub tracks: Vec<Track>,
+    pub unmatched: Vec<SpotifyRef>,
+    pub total: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

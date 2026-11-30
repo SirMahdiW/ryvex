@@ -1,12 +1,13 @@
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { usePlayer } from "../context/PlayerContext";
 import type { AppData } from "../types";
+import BrowseView from "./BrowseView";
+import LibraryView from "./LibraryView";
 import TrackCard from "./TrackCard";
 import TrackRow from "./TrackRow";
 
 export default function MainContent({ data }: { data: AppData }) {
   const { play, playingTrackId } = usePlayer();
-  const tracks = data.isSearch ? data.results : data.hotTracks;
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
@@ -27,27 +28,54 @@ export default function MainContent({ data }: { data: AppData }) {
       ) : null}
 
       {data.loading ? (
-        <div className="flex h-40 items-center justify-center text-[13px] text-text-secondary">Loading tracks…</div>
+        <div className="mb-4 text-[13px] text-text-secondary">Loading…</div>
       ) : null}
 
-      {data.isSearch ? (
+      {data.section === "browse" ? (
+        <BrowseView data={data} />
+      ) : data.section === "library" ? (
+        <LibraryView data={data} />
+      ) : data.section === "results" ? (
         <section>
-          <h2 className="text-[18px] font-semibold tracking-[-0.01em]">Results for “{data.query}”</h2>
-          <p className="mt-1 text-[12px] text-text-secondary">{tracks.length} tracks</p>
+          <h2 className="text-[18px] font-semibold tracking-[-0.01em]">Results for "{data.query}"</h2>
+          <p className="mt-1 text-[12px] text-text-secondary">
+            {data.results.length} TapSeda tracks. Full-length playback.
+          </p>
           <div className="mt-5 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
-            {tracks.map((track, index) => (
+            {data.results.map((track, index) => (
               <TrackRow
-                key={track.id}
+                key={`${track.source}-${track.id}-${index}`}
                 track={track}
                 index={index}
-                queue={tracks}
+                queue={data.results}
                 active={playingTrackId === track.id}
-                onPlay={() => play(track, tracks)}
+                onPlay={() => play(track, data.results)}
               />
             ))}
           </div>
-          {!data.loading && tracks.length === 0 && !data.error ? (
-            <p className="mt-8 text-[13px] text-text-secondary">No results for this search.</p>
+          {!data.loading && data.results.length === 0 && !data.error ? (
+            <p className="mt-8 text-[13px] text-text-secondary">No TapSeda results for this search.</p>
+          ) : null}
+
+          {data.freeResults.length > 0 ? (
+            <div className="mt-9">
+              <h3 className="text-[15px] font-semibold">More from free music APIs</h3>
+              <p className="mt-1 text-[12px] text-text-secondary">
+                Deezer and iTunes, no account needed. These are 30 second previews, not full tracks.
+              </p>
+              <div className="mt-4 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
+                {data.freeResults.map((track, index) => (
+                  <TrackRow
+                    key={`${track.source}-${track.id}-${index}`}
+                    track={track}
+                    index={index}
+                    queue={data.freeResults}
+                    active={playingTrackId === track.id}
+                    onPlay={() => play(track, data.freeResults)}
+                  />
+                ))}
+              </div>
+            </div>
           ) : null}
         </section>
       ) : (

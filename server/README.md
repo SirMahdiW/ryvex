@@ -26,6 +26,15 @@ npm start
 
 From the repo root, `npm run proxy:dev` does the same thing.
 
+## Routes
+
+- `GET/HEAD /api/*` — TapSeda reverse proxy with canonical `User-Agent`, `Accept`, `Referer`, trailing-slash repair, one request per second, and a 10-minute JSON cache. `Range` and `Cookie` are forwarded.
+- `GET /external/search?q=term` — keyless Deezer + iTunes search. Returns unified tracks with direct 30-second `stream_url` previews and `is_preview: true`. A provider failure is skipped; only an all-empty result is an error.
+- `GET /spotify/import?url=…&limit=50` — keyless public Spotify playlist read from the embed page, then each title is fuzzy-matched against TapSeda. Returns `{name, source_url, tracks, unmatched, total}`; private playlists are not supported.
+- `GET /healthz` — readiness check.
+
+All routes share the same CORS headers. Every external call, including each TapSeda search made during a Spotify import, goes through the same 1 req/s queue.
+
 ## Fly.io
 
 Run from this `server/` directory:

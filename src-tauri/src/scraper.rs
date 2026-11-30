@@ -4,13 +4,14 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, REFERER};
 use reqwest::{Client, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use tokio::sync::Mutex;
 use tokio::time::sleep;
 use url::Url;
 
 use crate::cache::TtlCache;
 use crate::error::DataError;
-use crate::models::{Track, TrackListResponse};
+use crate::models::{Artist, Category, Page, PlaylistImport, SpotifyRef, Track, TrackListResponse};
 
 pub const DEFAULT_API_BASE: &str = "https://api.tapseda.com";
 pub const DEFAULT_WEB_BASE: &str = "https://tapseda.com";
@@ -21,13 +22,16 @@ pub const DEFAULT_REFERER: &str = "https://tapseda.com/";
 pub const RATE_LIMIT: Duration = Duration::from_secs(1);
 pub const CACHE_TTL: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
+const MAX_PAGE_SIZE: u32 = 50;
 
 /// Everything the Rust commands need. Managed once by Tauri and shared by all commands.
 pub struct AppState {
     client: Client,
     last_request: Mutex<std::time::Instant>,
     list_cache: TtlCache<Vec<Track>>,
+    browse_cache: TtlCache<TrackListResponse>,
     track_cache: TtlCache<Track>,
+    category_cache: TtlCache<Vec<Category>>,
     api_base: String,
     web_base: String,
     user_agent: String,
@@ -66,7 +70,9 @@ impl AppState {
                 .checked_sub(RATE_LIMIT)
                 .unwrap_or_else(std::time::Instant::now)),
             list_cache: TtlCache::new(CACHE_TTL),
+            browse_cache: TtlCache::new(CACHE_TTL),
             track_cache: TtlCache::new(CACHE_TTL),
+            category_cache: TtlCache::new(CACHE_TTL),
             api_base,
             web_base,
             user_agent,
@@ -142,21 +148,64 @@ impl AppState {
     async fn get_json<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, DataError> {
         let url = format!("{}{}", self.api_base, endpoint);
         let response = self.send_get(&url, "application/json", false).await?;
+        let body = response
+            .text()
+            .await
+            .map_err(|error| DataError::Parse(error.to_string()))?;
+        serde_json::from_str::<T>(&body).map_err(|error| {
+            let preview: String = body.chars().take(180).collect();
+            DataError::Parse(format!("{error} in response starting: {preview}"))
+        })
+    }
+
+    /// Free public APIs (Deezer, iTunes, Spotify embed) use their own referer.
+    async fn get_external<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        referer: &str,
+        accept: &str,
+    ) -> Result<T, DataError> {
+        let response = self
+            .client
+            .get(url)
+            .header("Accept", accept)
+            .header("User-Agent", self.user_agent.as_str())
+            .header("Referer", referer)
+            .send()
+            .await
+            .map_err(|error| DataError::Request(error.to_string()))?;
+        let response = self.checked(response, url)?;
         response
             .json::<T>()
             .await
             .map_err(|error| DataError::Parse(error.to_string()))
     }
 
-    fn list_endpoint(&self, query: Option<&str>, sort_hot: bool, page: u32) -> String {
+    async fn get_external_text(&self, url: &str, referer: &str) -> Result<String, DataError> {
+        let response = self
+            .client
+            .get(url)
+            .header("Accept", "text/html,application/xhtml+xml")
+            .header("User-Agent", self.user_agent.as_str())
+            .header("Referer", referer)
+            .send()
+            .await
+            .map_err(|error| DataError::Request(error.to_string()))?;
+        let response = self.checked(response, url)?;
+        response
+            .text()
+            .await
+            .map_err(|error| DataError::Parse(error.to_string()))
+    }
+
+    fn tracks_endpoint(&self, params: &[(&str, String)]) -> String {
         let mut url = Url::parse(&format!("{}/api/music/tracks/", self.api_base))
             .expect("TAPSEDA_API_BASE must be a valid URL");
-        url.query_pairs_mut().append_pair("page", &page.to_string());
-        if let Some(query) = query {
-            url.query_pairs_mut().append_pair("q", query);
-        }
-        if sort_hot {
-            url.query_pairs_mut().append_pair("sort", "hot");
+        {
+            let mut query = url.query_pairs_mut();
+            for (key, value) in params {
+                query.append_pair(key, value);
+            }
         }
         let mut endpoint = url.path().to_string();
         if let Some(query) = url.query() {
@@ -164,6 +213,22 @@ impl AppState {
             endpoint.push_str(query);
         }
         endpoint
+    }
+
+    /// TapSeda's search parameter is `search`. `q` is silently ignored and
+    /// returns the unfiltered 2000-track catalogue.
+    fn list_endpoint(&self, query: Option<&str>, page: u32, page_size: u32, sort_hot: bool) -> String {
+        let mut params: Vec<(&str, String)> = vec![
+            ("page", page.to_string()),
+            ("page_size", page_size.min(MAX_PAGE_SIZE).to_string()),
+        ];
+        if let Some(query) = query {
+            params.push(("search", query.to_string()));
+        }
+        if sort_hot {
+            params.push(("ordering", "-play_count".to_string()));
+        }
+        self.tracks_endpoint(&params)
     }
 
     fn detail_endpoint(&self, slug: &str) -> String {
@@ -218,7 +283,7 @@ impl AppState {
     }
 
     pub async fn search_tracks(&self, query: &str) -> Result<Vec<Track>, DataError> {
-        let endpoint = self.list_endpoint(Some(query), false, 1);
+        let endpoint = self.list_endpoint(Some(query), 1, MAX_PAGE_SIZE, false);
         let key = format!("GET {endpoint}");
         if let Some(cached) = self.list_cache.get(&key) {
             return Ok(cached);
@@ -230,20 +295,120 @@ impl AppState {
         Ok(tracks)
     }
 
+    /// Whole catalogue, 50 per page. `ordering` accepts values such as
+    /// `-play_count`, `release_date`, `title` and `-like_count`.
+    pub async fn browse_tracks(
+        &self,
+        page: u32,
+        page_size: u32,
+        ordering: Option<&str>,
+    ) -> Result<TrackListResponse, DataError> {
+        let endpoint = self.tracks_endpoint(&[
+            ("page", page.max(1).to_string()),
+            ("page_size", page_size.clamp(1, MAX_PAGE_SIZE).to_string()),
+            (
+                "ordering",
+                ordering.unwrap_or("-play_count").to_string(),
+            ),
+        ]);
+        let key = format!("GET {endpoint}");
+        if let Some(cached) = self.browse_cache.get(&key) {
+            return Ok(cached);
+        }
+        let body: TrackListResponse = self.get_json(&endpoint).await?;
+        let response = TrackListResponse {
+            count: body.count,
+            next: body.next,
+            previous: body.previous,
+            results: Self::playable(body.results.into_iter().map(|t| self.normalize(t)).collect()),
+        };
+        self.browse_cache.put(key, response.clone());
+        Ok(response)
+    }
+
     pub async fn hot_tracks(&self) -> Result<Vec<Track>, DataError> {
-        // The site currently ignores `sort=hot`; sort by play_count ourselves so
-        // "hot" stays meaningful even when the remote param changes.
-        let endpoint = self.list_endpoint(None, true, 1);
+        #[derive(serde::Deserialize)]
+        struct ShowcaseItem {
+            track: Track,
+        }
+        let endpoint = "/api/showcase/hottest-tracks/";
         let key = format!("GET {endpoint}");
         if let Some(cached) = self.list_cache.get(&key) {
             return Ok(cached);
         }
-        let body: TrackListResponse = self.get_json(&endpoint).await?;
-        let mut tracks: Vec<Track> = body.results.into_iter().map(|t| self.normalize(t)).collect();
+        let body: Page<ShowcaseItem> = match self.get_json(endpoint).await {
+            Ok(body) => body,
+            Err(_) => {
+                // Older installs had no showcase endpoint; fall back to ordering.
+                return Ok(self
+                    .browse_tracks(1, 20, Some("-play_count"))
+                    .await?
+                    .results);
+            }
+        };
+        let mut tracks: Vec<Track> = body
+            .results
+            .into_iter()
+            .map(|item| self.normalize(item.track))
+            .collect();
         tracks.sort_by(|a, b| b.play_count.cmp(&a.play_count));
-        let tracks: Vec<Track> = Self::playable(tracks).into_iter().take(20).collect();
+        let tracks = Self::playable(tracks);
         self.list_cache.put(key, tracks.clone());
         Ok(tracks)
+    }
+
+    pub async fn trending_artists(&self) -> Result<Vec<Artist>, DataError> {
+        #[derive(serde::Deserialize)]
+        struct ShowcaseItem {
+            artist: Artist,
+        }
+        let body: Page<ShowcaseItem> = self.get_json("/api/showcase/trending-artists/").await?;
+        Ok(body.results.into_iter().map(|item| item.artist).collect())
+    }
+
+    pub async fn categories(&self) -> Result<Vec<Category>, DataError> {
+        let key = "GET /api/music/categories/";
+        if let Some(cached) = self.category_cache.get(key) {
+            return Ok(cached);
+        }
+        let body: Vec<Category> = self.get_json("/api/music/categories/").await?;
+        self.category_cache.put(key.to_string(), body.clone());
+        Ok(body)
+    }
+
+    pub async fn artists(&self, page: u32) -> Result<Page<Artist>, DataError> {
+        let endpoint = format!(
+            "/api/music/artists/?page={}&page_size={}",
+            page.max(1),
+            MAX_PAGE_SIZE
+        );
+        self.get_json::<Page<Artist>>(&endpoint).await
+    }
+
+    pub async fn artist_tracks(&self, slug: &str, page: u32) -> Result<TrackListResponse, DataError> {
+        let endpoint = format!(
+            "/api/music/artists/{}/tracks/?page={}&page_size={}",
+            slug,
+            page.max(1),
+            MAX_PAGE_SIZE
+        );
+        let body: TrackListResponse = self.get_json(&endpoint).await?;
+        Ok(TrackListResponse {
+            count: body.count,
+            next: body.next,
+            previous: body.previous,
+            results: Self::playable(body.results.into_iter().map(|t| self.normalize(t)).collect()),
+        })
+    }
+
+    pub async fn category_artists(&self, slug: &str, page: u32) -> Result<Page<Artist>, DataError> {
+        let endpoint = format!(
+            "/api/music/categories/{}/artists/?page={}&page_size={}",
+            slug,
+            page.max(1),
+            MAX_PAGE_SIZE
+        );
+        self.get_json::<Page<Artist>>(&endpoint).await
     }
 
     pub async fn get_track(&self, slug: &str) -> Result<Track, DataError> {
@@ -271,22 +436,425 @@ impl AppState {
         }
         Ok(final_url)
     }
+
+    /// Deezer and iTunes need no key. They return 30 second previews; the track
+    /// rows are marked `is_preview` so the UI can say so.
+    pub async fn search_external(&self, query: &str) -> Result<Vec<Track>, DataError> {
+        let term = urlencoding(query);
+        let deezer_url = format!("https://api.deezer.com/search?q={term}&limit=10");
+        let itunes_url = format!("https://itunes.apple.com/search?term={term}&limit=10&entity=song");
+        let (deezer, itunes) = tokio::join!(
+            self.get_json_url(&deezer_url, "https://www.deezer.com/"),
+            self.get_json_url(&itunes_url, "https://music.apple.com/")
+        );
+        let mut tracks = Vec::new();
+        if let Ok(body) = deezer {
+            if let Some(items) = body.get("data").and_then(Value::as_array) {
+                for item in items {
+                    let Some(preview) = item.get("preview").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let id = item.get("id").and_then(Value::as_i64).unwrap_or(0);
+                    let title = json_string(item, "title");
+                    let artist = item
+                        .get("artist")
+                        .and_then(|value| value.get("name"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("Unknown artist")
+                        .to_string();
+                    let cover = item
+                        .get("album")
+                        .and_then(|value| value.get("cover_medium"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    let duration = item.get("duration").and_then(Value::as_i64).unwrap_or(0);
+                    tracks.push(provider_track(
+                        "deezer",
+                        &id.to_string(),
+                        &title,
+                        &artist,
+                        duration,
+                        preview,
+                        item.get("link").and_then(Value::as_str),
+                        cover.as_deref(),
+                    ));
+                }
+            }
+        }
+        if let Ok(body) = itunes {
+            if let Some(items) = body.get("results").and_then(Value::as_array) {
+                for item in items {
+                    let Some(preview) = item.get("previewUrl").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let id = item.get("trackId").and_then(Value::as_i64).unwrap_or(0);
+                    let title = json_string(item, "trackName");
+                    let artist = json_string(item, "artistName");
+                    let cover = item
+                        .get("artworkUrl100")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    let duration = item
+                        .get("trackTimeMillis")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0)
+                        / 1000;
+                    tracks.push(provider_track(
+                        "itunes",
+                        &id.to_string(),
+                        &title,
+                        &artist,
+                        duration,
+                        preview,
+                        item.get("trackViewUrl").and_then(Value::as_str),
+                        cover.as_deref(),
+                    ));
+                }
+            }
+        }
+        if tracks.is_empty() {
+            Err(DataError::Missing(
+                "Deezer and iTunes returned no playable previews.".to_string(),
+            ))
+        } else {
+            Ok(tracks)
+        }
+    }
+
+    async fn get_json_url(&self, url: &str, referer: &str) -> Result<Value, DataError> {
+        self.get_external::<Value>(url, referer, "application/json").await
+    }
+
+    /// Keyless read of a public Spotify playlist. Spotify's embed page carries
+    /// the track list in `__NEXT_DATA__`; no token or account is needed.
+    pub async fn spotify_playlist_refs(&self, input: &str) -> Result<(String, Vec<SpotifyRef>), DataError> {
+        let id = spotify_playlist_id(input)
+            .ok_or_else(|| DataError::Missing("That is not a Spotify playlist URL.".to_string()))?;
+        let url = format!("https://open.spotify.com/embed/playlist/{id}");
+        let html = self
+            .get_external_text(&url, "https://open.spotify.com/")
+            .await?;
+        let marker = "__NEXT_DATA__";
+        let marker_position = html
+            .find(marker)
+            .ok_or_else(|| DataError::Parse("Spotify embed data was not found.".to_string()))?;
+        let tag_end = html[marker_position..]
+            .find('>')
+            .ok_or_else(|| DataError::Parse("Spotify embed tag was malformed.".to_string()))?;
+        let start = marker_position + tag_end + 1;
+        let end = html[start..]
+            .find("</script>")
+            .map(|offset| start + offset)
+            .ok_or_else(|| DataError::Parse("Spotify embed data was truncated.".to_string()))?;
+        let data: Value = serde_json::from_str(&html[start..end])
+            .map_err(|error| DataError::Parse(format!("Spotify embed JSON: {error}")))?;
+        let entity = data
+            .pointer("/props/pageProps/state/data/entity")
+            .ok_or_else(|| DataError::Parse("Spotify playlist entity was not found.".to_string()))?;
+        let name = entity
+            .get("title")
+            .or_else(|| entity.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("Imported playlist")
+            .to_string();
+        let list = entity
+            .get("trackList")
+            .and_then(Value::as_array)
+            .ok_or_else(|| DataError::Parse("Spotify playlist has no track list.".to_string()))?;
+        let refs = list
+            .iter()
+            .filter_map(|item| {
+                let title = decode_entities(&json_string(item, "title"));
+                if title.is_empty() {
+                    return None;
+                }
+                Some(SpotifyRef {
+                    title,
+                    artist: decode_entities(&json_string(item, "subtitle")),
+                    duration_ms: item.get("duration").and_then(Value::as_i64),
+                })
+            })
+            .collect();
+        Ok((decode_entities(&name), refs))
+    }
+
+    /// Import a public Spotify playlist by matching each title against
+    /// TapSeda. Unmatched rows are returned separately, never dropped silently.
+    pub async fn import_spotify_playlist(
+        &self,
+        url: &str,
+        limit: usize,
+    ) -> Result<PlaylistImport, DataError> {
+        let (name, refs) = self.spotify_playlist_refs(url).await?;
+        let total = refs.len();
+        let mut tracks = Vec::new();
+        let mut unmatched = Vec::new();
+        for reference in refs.into_iter().take(limit.max(1)) {
+            let query = format!("{} {}", reference.title, reference.artist);
+            let candidates = match self.search_tracks(query.trim()).await {
+                Ok(candidates) => candidates,
+                Err(_) => {
+                    unmatched.push(reference);
+                    continue;
+                }
+            };
+            let best = candidates
+                .into_iter()
+                .map(|track| (match_score(&reference, &track), track))
+                .filter(|(score, _)| *score >= 0.55)
+                .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            match best {
+                Some((_, track)) => tracks.push(track),
+                None => unmatched.push(reference),
+            }
+        }
+        Ok(PlaylistImport {
+            name,
+            source_url: url.to_string(),
+            tracks,
+            unmatched,
+            total,
+        })
+    }
+}
+
+fn json_string(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+fn urlencoding(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(*byte as char)
+            }
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    encoded
+}
+
+fn spotify_playlist_id(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    let candidate = trimmed
+        .split('?')
+        .next()
+        .unwrap_or(trimmed)
+        .trim_end_matches('/');
+    let id = if candidate.starts_with("http://") || candidate.starts_with("https://") {
+        let url = Url::parse(candidate).ok()?;
+        let segments: Vec<String> = url
+            .path_segments()?
+            .filter(|segment| !segment.is_empty())
+            .map(str::to_string)
+            .collect();
+        let position = segments.iter().position(|segment| segment == "playlist")?;
+        segments.get(position + 1)?.clone()
+    } else {
+        candidate.to_string()
+    };
+    if id.len() == 22 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Some(id.to_string())
+    } else {
+        None
+    }
+}
+
+fn decode_entities(value: &str) -> String {
+    value
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("\\u0026", "&")
+        .replace("&nbsp;", " ")
+}
+
+fn stable_id(source: &str, key: &str) -> i64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in format!("{source}:{key}").as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    (hash & ((1u64 << 52) - 1)) as i64
+}
+
+fn provider_track(
+    source: &str,
+    external_id: &str,
+    title: &str,
+    artist_name: &str,
+    duration_seconds: i64,
+    stream_url: &str,
+    external_url: Option<&str>,
+    cover_url: Option<&str>,
+) -> Track {
+    let id = stable_id(source, external_id);
+    let artist_slug = normalize_text(artist_name).replace(' ', "-");
+    Track {
+        id,
+        title: title.to_string(),
+        farsi_title: None,
+        slug: format!("{source}-{external_id}"),
+        duration: Some(duration_seconds as f64),
+        duration_seconds: Some(duration_seconds as f64),
+        reactor_energy: None,
+        reactor_bands: None,
+        artist: Artist {
+            id: stable_id("artist", artist_name),
+            name: artist_name.to_string(),
+            farsi_name: None,
+            slug: artist_slug,
+            is_verified: false,
+            image_thumbnail_url: None,
+            image_medium_url: None,
+            image_large_url: None,
+        },
+        secondary_artists: Vec::new(),
+        remixer: None,
+        audio_key: external_id.to_string(),
+        cover_image_key: None,
+        cover_thumbnail_key: None,
+        cover_medium_key: None,
+        cover_large_key: None,
+        cover_thumbnail_width: None,
+        cover_thumbnail_height: None,
+        cover_medium_width: None,
+        cover_medium_height: None,
+        cover_large_width: None,
+        cover_large_height: None,
+        audio_url: None,
+        cover_url: cover_url.map(str::to_string),
+        cover_thumbnail_url: None,
+        cover_medium_url: None,
+        cover_large_url: None,
+        cover_is_fallback: None,
+        play_url: None,
+        tags: Vec::new(),
+        credits: Vec::new(),
+        play_count: 0,
+        like_count: 0,
+        liked_by_me: false,
+        is_active: true,
+        release_date: None,
+        release_date_shamsi: None,
+        listen_access: Some("ok".to_string()),
+        created_at: None,
+        updated_at: None,
+        source: source.to_string(),
+        external_id: Some(external_id.to_string()),
+        stream_url: Some(stream_url.to_string()),
+        external_url: external_url.map(str::to_string),
+        is_preview: true,
+    }
+}
+
+fn normalize_text(value: &str) -> String {
+    let lower = value.to_lowercase();
+    let stripped = lower
+        .split('[')
+        .next()
+        .unwrap_or(&lower)
+        .split('(')
+        .next()
+        .unwrap_or(&lower)
+        .replace("remastered", "")
+        .replace("remaster", "")
+        .replace("explicit", "")
+        .replace("official", "")
+        .replace("version", "");
+    stripped
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<&str>>()
+        .join(" ")
+        .trim()
+        .to_string()
+}
+
+fn match_score(reference: &SpotifyRef, track: &Track) -> f64 {
+    let wanted_title = normalize_text(&reference.title);
+    let got_title = normalize_text(&track.title);
+    if wanted_title.is_empty() || got_title.is_empty() {
+        return 0.0;
+    }
+    let title_score = if got_title == wanted_title {
+        1.0
+    } else if got_title.contains(&wanted_title) || wanted_title.contains(&got_title) {
+        0.85
+    } else {
+        let wanted: Vec<&str> = wanted_title.split_whitespace().collect();
+        let got: Vec<&str> = got_title.split_whitespace().collect();
+        let overlap = wanted
+            .iter()
+            .filter(|word| got.contains(word))
+            .count() as f64;
+        overlap / wanted.len().max(got.len()) as f64
+    };
+    let wanted_artist = normalize_text(&reference.artist);
+    let got_artist = normalize_text(&track.artist.name);
+    let artist_score = if wanted_artist.is_empty() || got_artist.is_empty() {
+        0.5
+    } else if got_artist.contains(&wanted_artist) || wanted_artist.contains(&got_artist) {
+        1.0
+    } else {
+        0.0
+    };
+    let duration_score = match (reference.duration_ms, track.duration_seconds) {
+        (Some(ms), Some(seconds)) => {
+            let delta = ((ms as f64 / 1000.0) - seconds).abs();
+            if delta <= 3.0 {
+                1.0
+            } else if delta <= 15.0 {
+                0.7
+            } else {
+                0.4
+            }
+        }
+        _ => 0.6,
+    };
+    0.55 * title_score + 0.30 * artist_score + 0.15 * duration_score
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn search_uses_the_supported_query_parameter() {
+        let state = AppState::new();
+        let endpoint = state.list_endpoint(Some("khodafez"), 1, MAX_PAGE_SIZE, false);
+        assert!(endpoint.contains("search=khodafez"), "{endpoint}");
+        assert!(!endpoint.contains("&q="), "{endpoint}");
+    }
+
+    #[test]
+    fn spotify_ids_are_extracted_from_urls() {
+        assert_eq!(
+            spotify_playlist_id("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"),
+            Some("37i9dQZF1DXcBWIGoYBM5M".to_string())
+        );
+        assert_eq!(spotify_playlist_id("not a playlist"), None);
+    }
+
     #[tokio::test]
-    async fn live_search_returns_first_slug() {
+    async fn live_search_returns_the_queried_title() {
         let state = AppState::new();
         let tracks = state
             .search_tracks("khodafez")
             .await
             .expect("live TapSeda search failed");
-        let first = tracks.first().expect("TapSeda returned no tracks");
-        println!("first slug: {}", first.slug);
-        assert!(!first.slug.is_empty());
+        assert!(!tracks.is_empty(), "TapSeda returned no tracks");
+        assert!(
+            tracks.iter().any(|track| normalize_text(&track.title).contains("khodafez")),
+            "search did not filter by title"
+        );
     }
 
     #[tokio::test]
@@ -298,21 +866,12 @@ mod tests {
             .get_stream_url("samilone-khodafez")
             .await
             .expect("get_stream_url failed");
-        println!("stream url: {url}");
 
         let client = reqwest::Client::builder()
             .user_agent(DEFAULT_USER_AGENT)
             .build()
             .expect("failed to build probe client");
         let head = client.head(&url).send().await.expect("HEAD request failed");
-        println!(
-            "HEAD: {} content-type={:?}",
-            head.status(),
-            head.headers().get(CONTENT_TYPE)
-        );
-
-        // The signed object store rejects HEAD here; browsers and <audio> use GET
-        // with a Range request, so assert that exact path instead.
         let response = if head.status().is_success() {
             head
         } else {
@@ -323,11 +882,6 @@ mod tests {
                 .await
                 .expect("GET range request failed")
         };
-        println!(
-            "playable response: {} content-type={:?}",
-            response.status(),
-            response.headers().get(CONTENT_TYPE)
-        );
         assert!(
             response.status() == reqwest::StatusCode::OK
                 || response.status() == reqwest::StatusCode::PARTIAL_CONTENT,
@@ -343,5 +897,44 @@ mod tests {
             content_type.starts_with("audio/"),
             "expected audio content-type, got {content_type:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn free_apis_return_previews() {
+        let state = AppState::new();
+        let tracks = state.search_external("khodafez").await.expect("free APIs failed");
+        assert!(tracks.iter().all(|track| track.is_preview));
+        assert!(tracks.iter().all(|track| track.stream_url.is_some()));
+    }
+
+    #[test]
+    fn spotify_title_and_artist_win_the_match() {
+        let wanted = SpotifyRef {
+            title: "Khodafez (Official Video)".to_string(),
+            artist: "SamiLone".to_string(),
+            duration_ms: Some(233_000),
+        };
+        let good = provider_track(
+            "tapseda",
+            "1",
+            "Khodafez",
+            "SamiLone",
+            233,
+            "",
+            None,
+            None,
+        );
+        let wrong = provider_track(
+            "tapseda",
+            "2",
+            "Ghahve",
+            "Other Artist",
+            180,
+            "",
+            None,
+            None,
+        );
+        assert!(match_score(&wanted, &good) >= 0.95);
+        assert!(match_score(&wanted, &wrong) < 0.55);
     }
 }
