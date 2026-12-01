@@ -43,7 +43,8 @@ export async function canProcessSource(url: string): Promise<boolean> {
   try {
     const target = new URL(url, window.location.href);
     if (target.protocol === "blob:" || target.protocol === "data:") return true;
-    if (target.origin === window.location.origin) return true;
+    // A same-origin proxy can still redirect to a cross-origin CDN. Follow it
+    // with a tiny range request so we never attach a tainted media source.
     const response = await fetch(target.href, {
       method: "GET",
       headers: { Range: "bytes=0-1" },
@@ -75,6 +76,9 @@ export function ensureAudioGraph(audio: HTMLAudioElement): boolean {
   const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtor) return false;
   try {
+    // A media element routed through Web Audio must opt into CORS, otherwise
+    // the browser taints the source and outputs silence.
+    audio.crossOrigin = "anonymous";
     context = new AudioCtor();
     sourceNode = context.createMediaElementSource(audio);
     preampNode = context.createGain();

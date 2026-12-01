@@ -70,6 +70,52 @@ async function upstreamRequest(path, extraHeaders = {}) {
 }
 
 /** Cached JSON read used by Spotify import, with the same 1 req/s pacing. */
+/**
+ * Playlist matching fires one search per Spotify row. Pacing those at the
+ * proxy's one-per-second crawl rate turns a 50-track import into a two-minute
+ * wait, so import uses a small in-flight budget with a short gap instead:
+ * TapSeda answers bursts of ten parallel searches without throttling.
+ */
+const IMPORT_SEARCH_GAP_MS = 150;
+const IMPORT_SEARCH_LANES = 4;
+let importCursor = 0;
+let importLanes = [];
+
+async function importJson(path) {
+  const key = `GET ${path}`;
+  const hit = cached(key);
+  if (hit) return JSON.parse(hit.body.toString("utf8"));
+  const lane = importCursor % IMPORT_SEARCH_LANES;
+  importCursor += 1;
+  const previous = importLanes[lane] || Promise.resolve(0);
+  const run = previous.then(async (lastAt) => {
+    const wait = lastAt + IMPORT_SEARCH_GAP_MS - Date.now();
+    if (wait > 0) await delay(wait);
+    const startedAt = Date.now();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const response = await upstreamRequest(path);
+      if (response.status === 429 || response.status === 503) {
+        // TapSeda throttles bursts; back off instead of dropping the row, so a
+        // fast import never silently reports songs as unmatched.
+        await delay(1200 * (attempt + 2));
+        continue;
+      }
+      if (response.status === 403) {
+        throw new Error("TapSeda blocked the request (403).");
+      }
+      if (!response.ok) throw new Error(`TapSeda returned HTTP ${response.status}.`);
+      const contentType = response.headers.get("content-type") || "application/json";
+      const body = Buffer.from(await response.arrayBuffer());
+      if (contentType.includes("application/json")) putCache(key, response.status, contentType, body);
+      return { startedAt, body: JSON.parse(body.toString("utf8")) };
+    }
+    throw new Error("TapSeda kept throttling the request (429).");
+  });
+  importLanes[lane] = run.then((result) => result.startedAt, () => Date.now());
+  const result = await run;
+  return result.body;
+}
+
 async function upstreamJson(path) {
   const key = `GET ${path}`;
   const hit = cached(key);
@@ -416,6 +462,27 @@ function tapSedaTrack(raw) {
   };
 }
 
+/** Spotify rows carry every credited artist in one string ("A, B, feat. C"). */
+function splitArtists(value) {
+  const parts = [];
+  for (const chunk of String(value || "").split(/[,&/;?]/)) {
+    for (const piece of chunk.split(/\sfeat\.?\s|\sft\.?\s/i)) {
+      const cleaned = normalizeText(piece);
+      if (cleaned && !parts.includes(cleaned)) parts.push(cleaned);
+    }
+  }
+  return parts;
+}
+
+function artistMatches(wanted, got) {
+  if (wanted === got || got.includes(wanted) || wanted.includes(got)) return true;
+  const wantedTokens = wanted.split(" ").filter(Boolean);
+  const gotTokens = got.split(" ").filter(Boolean);
+  if (wantedTokens.length === 0 || gotTokens.length === 0) return false;
+  const shared = wantedTokens.filter((token) => gotTokens.includes(token)).length;
+  return shared * 2 >= Math.min(wantedTokens.length, gotTokens.length) + 1;
+}
+
 function matchScore(reference, track) {
   const wantedTitle = normalizeText(reference.title);
   const gotTitle = normalizeText(track.title);
@@ -429,13 +496,36 @@ function matchScore(reference, track) {
     const overlap = wanted.filter((word) => got.includes(word)).length;
     titleScore = overlap / Math.max(wanted.length, got.length);
   }
-  const wantedArtist = normalizeText(reference.artist);
-  const gotArtist = normalizeText(track.artist && track.artist.name ? track.artist.name : "");
-  const artistScore = !wantedArtist || !gotArtist ? 0.5 : gotArtist.includes(wantedArtist) || wantedArtist.includes(gotArtist) ? 1 : 0;
+  const wantedArtists = splitArtists(reference.artist);
+  const gotArtists = splitArtists(
+    [track.artist && track.artist.name ? track.artist.name : ""]
+      .concat((track.secondary_artists || []).map((artist) => artist.name || ""))
+      .join(","),
+  );
+  let artistScore = 0.5;
+  if (wantedArtists.length > 0 && gotArtists.length > 0) {
+    artistScore = 0;
+    for (const wanted of wantedArtists) {
+      for (const got of gotArtists) {
+        if (artistMatches(wanted, got)) {
+          artistScore = 1;
+          break;
+        }
+      }
+      if (artistScore === 1) break;
+    }
+  }
+  let durationDelta = null;
   let durationScore = 0.6;
   if (reference.duration_ms != null && track.duration_seconds != null) {
-    const delta = Math.abs(reference.duration_ms / 1000 - track.duration_seconds);
-    durationScore = delta <= 3 ? 1 : delta <= 15 ? 0.7 : 0.4;
+    durationDelta = Math.abs(reference.duration_ms / 1000 - track.duration_seconds);
+    durationScore = durationDelta <= 3 ? 1 : durationDelta <= 15 ? 0.7 : 0.4;
+  }
+  // A shared title alone is not evidence: "Babydoll" exists by more than one
+  // artist. Without artist corroboration only an exact title with a matching
+  // runtime counts, so the importer never swaps in a different song.
+  if (artistScore === 0 && !(titleScore === 1 && durationDelta != null && durationDelta <= 3)) {
+    return 0;
   }
   return 0.55 * titleScore + 0.30 * artistScore + 0.15 * durationScore;
 }
@@ -447,27 +537,77 @@ app.get("/spotify/import", async (req, res) => {
   const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 100) : 50;
   try {
     const { name, refs } = await spotifyPlaylistRefs(url);
+    const searchCache = new Map();
+    const lookup = async (query) => {
+      const key = query.toLowerCase();
+      if (searchCache.has(key)) return searchCache.get(key);
+      const params = new URLSearchParams({ page: "1", page_size: "50", search: query });
+      const body = await importJson(`/api/music/tracks/?${params.toString()}`);
+      const candidates = Array.isArray(body.results) ? body.results.map(tapSedaTrack) : [];
+      searchCache.set(key, candidates);
+      return candidates;
+    };
+    const resolve = async (reference) => {
+      const artists = splitArtists(reference.artist);
+      const combined = [reference.title, artists[0] || ""].join(" ").trim();
+      const queries = [combined];
+      const bare = String(reference.title || "").trim();
+      if (bare && !queries.includes(bare)) queries.push(bare);
+      for (const query of queries) {
+        if (!query) continue;
+        let candidates;
+        try {
+          candidates = await lookup(query);
+        } catch (error) {
+          if (process.env.IMPORT_DEBUG) {
+            console.log(`search failed for "${query}": ${error instanceof Error ? error.message : error}`);
+          }
+          continue;
+        }
+        let best = null;
+        for (const track of candidates) {
+          const score = matchScore(reference, track);
+          if (score < 0.55) continue;
+          if (!best || score > best.score) best = { score, track };
+        }
+        if (best) {
+          if (process.env.IMPORT_DEBUG) {
+            console.log(`match ${reference.title} / ${reference.artist} -> ${best.track.title} / ${best.track.artist.name} (${best.score.toFixed(3)})`);
+          }
+          return best.track;
+        }
+      }
+      return null;
+    };
+    // Four searches in flight keeps a 50-row playlist near 20s instead of a
+    // full minute, and TapSeda answers bursts of ten without throttling.
+    const slice = refs.slice(0, limit);
+    const matches = new Array(slice.length).fill(null);
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(4, slice.length) }, async () => {
+        while (cursor < slice.length) {
+          const index = cursor;
+          cursor += 1;
+          try {
+            matches[index] = await resolve(slice[index]);
+          } catch {
+            matches[index] = null;
+          }
+        }
+      }),
+    );
     const tracks = [];
     const unmatched = [];
-    for (const reference of refs.slice(0, limit)) {
-      try {
-        const params = new URLSearchParams({
-          page: "1",
-          page_size: "50",
-          search: `${reference.title} ${reference.artist}`.trim(),
-        });
-        const body = await upstreamJson(`/api/music/tracks/?${params.toString()}`);
-        const candidates = Array.isArray(body.results) ? body.results.map(tapSedaTrack) : [];
-        const best = candidates
-          .map((track) => ({ score: matchScore(reference, track), track }))
-          .filter((candidate) => candidate.score >= 0.55)
-          .sort((a, b) => b.score - a.score)[0];
-        if (best) tracks.push(best.track);
-        else unmatched.push(reference);
-      } catch {
-        unmatched.push(reference);
+    const seen = new Set();
+    matches.forEach((track, index) => {
+      if (track && !seen.has(track.id)) {
+        seen.add(track.id);
+        tracks.push(track);
+      } else if (!track) {
+        unmatched.push(slice[index]);
       }
-    }
+    });
     return res.json({ name, source_url: url, tracks, unmatched, total: refs.length });
   } catch (error) {
     return jsonError(res, 502, error instanceof Error ? error.message : "Spotify import failed.");

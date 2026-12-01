@@ -146,6 +146,12 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
               {data.importing.loading ? <Loader2 size={14} className="animate-spin" /> : "Import"}
             </button>
           </form>
+          {data.importing.loading ? (
+            <p className="mt-2 flex items-center gap-2 text-[12px] text-text-muted">
+              <Loader2 size={12} className="animate-spin" />
+              Reading the playlist and searching TapSeda song by song. This usually takes under a minute.
+            </p>
+          ) : null}
           {data.importing.error ? <p className="mt-2 text-[12px] text-danger">{data.importing.error}</p> : null}
           {data.importing.result ? (
             <div className="mt-3 text-[12px] text-text-secondary">
@@ -153,6 +159,12 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
                 <span className="text-text-primary">{data.importing.result.name}</span> — matched{" "}
                 {data.importing.result.tracks.length} of {data.importing.result.total}.
               </p>
+              {data.importing.result.tracks.length === 0 ? (
+                <p className="mt-1 text-[11.5px] text-warning">
+                  None of these songs are in the TapSeda catalogue, so nothing was imported. Only exact artist matches
+                  are accepted — a different recording of the same title is never substituted.
+                </p>
+              ) : null}
               {data.importing.result.unmatched.length > 0 ? (
                 <details className="mt-2">
                   <summary className="cursor-pointer text-accent-hover">

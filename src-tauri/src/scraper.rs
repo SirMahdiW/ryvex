@@ -23,6 +23,9 @@ pub const RATE_LIMIT: Duration = Duration::from_secs(1);
 pub const CACHE_TTL: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_PAGE_SIZE: u32 = 50;
+/// Import issues one search per playlist row, so it outpaces normal crawling.
+const IMPORT_SEARCH_GAP: Duration = Duration::from_millis(250);
+const MATCH_THRESHOLD: f64 = 0.55;
 
 /// Everything the Rust commands need. Managed once by Tauri and shared by all commands.
 pub struct AppState {
@@ -80,10 +83,13 @@ impl AppState {
         }
     }
 
-    async fn throttle(&self) {
+    /// Playlist matching issues one search per Spotify row, so it uses a
+    /// shorter gap than the default crawl pacing. TapSeda tolerated bursts of
+    /// ten parallel searches, so this stays inside what the host allows.
+    async fn throttle_for(&self, gap: Duration) {
         let mut last = self.last_request.lock().await;
         let now = std::time::Instant::now();
-        if let Some(remaining) = RATE_LIMIT.checked_sub(now.duration_since(*last)) {
+        if let Some(remaining) = gap.checked_sub(now.duration_since(*last)) {
             sleep(remaining).await;
         }
         *last = std::time::Instant::now();
@@ -108,7 +114,17 @@ impl AppState {
     }
 
     async fn send_get(&self, url: &str, accept: &str, range: bool) -> Result<Response, DataError> {
-        self.throttle().await;
+        self.send_get_paced(url, accept, range, RATE_LIMIT).await
+    }
+
+    async fn send_get_paced(
+        &self,
+        url: &str,
+        accept: &str,
+        range: bool,
+        gap: Duration,
+    ) -> Result<Response, DataError> {
+        self.throttle_for(gap).await;
         let first = self
             .request(url, accept, range, false)
             .send()
@@ -119,7 +135,7 @@ impl AppState {
         let blocked = matches!(first_status, 403 | 412 | 429 | 503);
         if blocked {
             if self.cf_clearance.is_some() {
-                self.throttle().await;
+                self.throttle_for(gap).await;
                 let retry = self
                     .request(url, accept, range, true)
                     .send()
@@ -146,8 +162,18 @@ impl AppState {
     }
 
     async fn get_json<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, DataError> {
+        self.get_json_paced(endpoint, RATE_LIMIT).await
+    }
+
+    async fn get_json_paced<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        gap: Duration,
+    ) -> Result<T, DataError> {
         let url = format!("{}{}", self.api_base, endpoint);
-        let response = self.send_get(&url, "application/json", false).await?;
+        let response = self
+            .send_get_paced(&url, "application/json", false, gap)
+            .await?;
         let body = response
             .text()
             .await
@@ -283,12 +309,20 @@ impl AppState {
     }
 
     pub async fn search_tracks(&self, query: &str) -> Result<Vec<Track>, DataError> {
+        self.search_tracks_paced(query, RATE_LIMIT).await
+    }
+
+    async fn search_tracks_paced(
+        &self,
+        query: &str,
+        gap: Duration,
+    ) -> Result<Vec<Track>, DataError> {
         let endpoint = self.list_endpoint(Some(query), 1, MAX_PAGE_SIZE, false);
         let key = format!("GET {endpoint}");
         if let Some(cached) = self.list_cache.get(&key) {
             return Ok(cached);
         }
-        let body: TrackListResponse = self.get_json(&endpoint).await?;
+        let body: TrackListResponse = self.get_json_paced(&endpoint, gap).await?;
         let tracks: Vec<Track> = body.results.into_iter().map(|t| self.normalize(t)).collect();
         let tracks = Self::playable(tracks);
         self.list_cache.put(key, tracks.clone());
@@ -589,22 +623,66 @@ impl AppState {
         let total = refs.len();
         let mut tracks = Vec::new();
         let mut unmatched = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for reference in refs.into_iter().take(limit.max(1)) {
-            let query = format!("{} {}", reference.title, reference.artist);
-            let candidates = match self.search_tracks(query.trim()).await {
-                Ok(candidates) => candidates,
-                Err(_) => {
-                    unmatched.push(reference);
+            // "Title Artist" first, then the bare title: a Latin artist name is
+            // often spelled differently in the catalogue and would hide the
+            // right song from the combined query.
+            let artists = split_artists(&reference.artist);
+            let combined = match artists.first() {
+                Some(artist) => format!("{} {}", reference.title, artist),
+                None => reference.title.clone(),
+            };
+            let mut queries = vec![combined.trim().to_string()];
+            let bare = reference.title.trim().to_string();
+            if !bare.is_empty() && !queries.contains(&bare) {
+                queries.push(bare);
+            }
+            let mut best: Option<(f64, Track)> = None;
+            for query in queries {
+                if query.is_empty() {
                     continue;
                 }
-            };
-            let best = candidates
-                .into_iter()
-                .map(|track| (match_score(&reference, &track), track))
-                .filter(|(score, _)| *score >= 0.55)
-                .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                let mut found: Option<Vec<Track>> = None;
+                for attempt in 0..4u64 {
+                    match self.search_tracks_paced(&query, IMPORT_SEARCH_GAP).await {
+                        Ok(candidates) => {
+                            found = Some(candidates);
+                            break;
+                        }
+                        Err(DataError::Bot(429, _)) | Err(DataError::Bot(503, _))
+                        | Err(DataError::Status(429, _)) | Err(DataError::Status(503, _)) => {
+                            // TapSeda throttles bursts: wait and retry instead of
+                            // silently reporting the row as unmatched.
+                            sleep(Duration::from_millis(1200 * (attempt + 2))).await;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let candidates = match found {
+                    Some(candidates) => candidates,
+                    None => continue,
+                };
+                for track in candidates {
+                    let score = match_score(&reference, &track);
+                    if score < MATCH_THRESHOLD {
+                        continue;
+                    }
+                    let better = best
+                        .as_ref()
+                        .map(|(current, _)| score > *current)
+                        .unwrap_or(true);
+                    if better {
+                        best = Some((score, track));
+                    }
+                }
+                if best.is_some() {
+                    break;
+                }
+            }
             match best {
-                Some((_, track)) => tracks.push(track),
+                Some((_, track)) if seen.insert(track.id) => tracks.push(track),
+                Some(_) => {}
                 None => unmatched.push(reference),
             }
         }
@@ -778,6 +856,36 @@ fn normalize_text(value: &str) -> String {
         .to_string()
 }
 
+/// Spotify rows carry every credited artist in one string ("A, B, feat. C").
+fn split_artists(value: &str) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for chunk in value.split([',', '&', '/', ';', '?']) {
+        for piece in chunk.split(" feat. ").flat_map(|item| item.split(" ft. ")) {
+            let cleaned = normalize_text(piece);
+            if !cleaned.is_empty() && !parts.contains(&cleaned) {
+                parts.push(cleaned);
+            }
+        }
+    }
+    parts
+}
+
+fn behind_artist_match(wanted: &str, got: &str) -> bool {
+    if wanted == got || got.contains(wanted) || wanted.contains(got) {
+        return true;
+    }
+    let wanted_tokens: Vec<&str> = wanted.split_whitespace().collect();
+    let got_tokens: Vec<&str> = got.split_whitespace().collect();
+    if wanted_tokens.is_empty() || got_tokens.is_empty() {
+        return false;
+    }
+    let shared = wanted_tokens
+        .iter()
+        .filter(|token| got_tokens.contains(token))
+        .count();
+    shared * 2 >= wanted_tokens.len().min(got_tokens.len()) + 1
+}
+
 fn match_score(reference: &SpotifyRef, track: &Track) -> f64 {
     let wanted_title = normalize_text(&reference.title);
     let got_title = normalize_text(&track.title);
@@ -797,28 +905,50 @@ fn match_score(reference: &SpotifyRef, track: &Track) -> f64 {
             .count() as f64;
         overlap / wanted.len().max(got.len()) as f64
     };
-    let wanted_artist = normalize_text(&reference.artist);
-    let got_artist = normalize_text(&track.artist.name);
-    let artist_score = if wanted_artist.is_empty() || got_artist.is_empty() {
+    let wanted_artists = split_artists(&reference.artist);
+    let mut got_artists = vec![normalize_text(&track.artist.name)];
+    got_artists.extend(
+        track
+            .secondary_artists
+            .iter()
+            .map(|artist| normalize_text(&artist.name)),
+    );
+    got_artists.retain(|artist| !artist.is_empty());
+    let artist_score = if wanted_artists.is_empty() || got_artists.is_empty() {
         0.5
-    } else if got_artist.contains(&wanted_artist) || wanted_artist.contains(&got_artist) {
-        1.0
     } else {
-        0.0
-    };
-    let duration_score = match (reference.duration_ms, track.duration_seconds) {
-        (Some(ms), Some(seconds)) => {
-            let delta = ((ms as f64 / 1000.0) - seconds).abs();
-            if delta <= 3.0 {
-                1.0
-            } else if delta <= 15.0 {
-                0.7
-            } else {
-                0.4
+        let mut best: f64 = 0.0;
+        for wanted in &wanted_artists {
+            for got in &got_artists {
+                let score = if behind_artist_match(wanted, got) {
+                    1.0
+                } else {
+                    0.0
+                };
+                if score > best {
+                    best = score;
+                }
             }
         }
-        _ => 0.6,
+        best
     };
+    let duration_delta = match (reference.duration_ms, track.duration_seconds) {
+        (Some(ms), Some(seconds)) => Some(((ms as f64 / 1000.0) - seconds).abs()),
+        _ => None,
+    };
+    let duration_score = match duration_delta {
+        Some(delta) if delta <= 3.0 => 1.0,
+        Some(delta) if delta <= 15.0 => 0.7,
+        Some(_) => 0.4,
+        None => 0.6,
+    };
+    // A shared title alone is not evidence: "Babydoll" exists by more than one
+    // artist. Without artist corroboration only an exact title with a matching
+    // runtime counts, so the importer never swaps in a different song.
+    let runtime_confirms = duration_delta.map(|delta| delta <= 3.0).unwrap_or(false);
+    if artist_score == 0.0 && !(title_score == 1.0 && runtime_confirms) {
+        return 0.0;
+    }
     0.55 * title_score + 0.30 * artist_score + 0.15 * duration_score
 }
 

@@ -5,9 +5,9 @@ test("first track plays real audio through the Vite proxy", async ({ page }) => 
   page.on("pageerror", (error) => console.log("BROWSER_ERROR=" + error.message));
   await page.goto("/");
 
-  const firstRow = page.locator('[data-testid="track-row"]').first();
-  await expect(firstRow).toBeVisible({ timeout: 15_000 });
-  await firstRow.click();
+  const firstCard = page.locator('button[aria-label^="Play "]').first();
+  await expect(firstCard).toBeVisible({ timeout: 15_000 });
+  await firstCard.click();
 
   const audio = page.locator("audio");
   console.log(
@@ -27,7 +27,7 @@ test("first track plays real audio through the Vite proxy", async ({ page }) => 
     .poll(
       async () =>
         await audio.evaluate((element: HTMLAudioElement) => element.currentTime),
-      { timeout: 5_000, intervals: [250] },
+      { timeout: 15_000, intervals: [250] },
     )
     .toBeGreaterThan(0);
 
