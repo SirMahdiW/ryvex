@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Activity, AudioLines, RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { Activity, AudioLines, Info, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import { ScreenHeader, Toggle } from "../components/ui";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
@@ -7,7 +7,7 @@ import { EQ_BANDS, EQ_MAX, EQ_MIN, EQ_PRESETS, getAnalyser } from "../lib/audioG
 
 export default function EqualizerScreen() {
   const { equalizer, updateEqualizer, applyPreset } = useUser();
-  const { isPlaying } = usePlayer();
+  const { isPlaying, equalizerActive } = usePlayer();
   const barsRef = useRef<Array<HTMLSpanElement | null>>([]);
   const frameRef = useRef(0);
 
@@ -47,7 +47,7 @@ export default function EqualizerScreen() {
       <ScreenHeader
         eyebrow="Audio engine"
         title="Equalizer"
-        subtitle="A real ten-band graphic EQ built on the Web Audio API. Changes reach the audio output immediately."
+        subtitle={equalizerActive ? "A real ten-band graphic EQ built on the Web Audio API. Changes reach the audio output immediately." : "Ten peaking filters between 32 Hz and 16 kHz. This stream plays direct, so the graph stays bypassed."}
         actions={
           <>
             <button type="button" className="btn" onClick={reset}>
@@ -60,6 +60,17 @@ export default function EqualizerScreen() {
         }
       />
 
+      {equalizerActive ? null : (
+        <div className="flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-[12px] leading-relaxed text-text-secondary">
+          <Info size={16} className="mt-0.5 shrink-0 text-warning" />
+          <p>
+            <b className="text-text-primary">Equalizer bypassed for this stream.</b> The audio host does not send a CORS
+            header, so the Web Audio graph cannot process it without muting playback. Streams play directly; downloaded
+            tracks can still be processed. The curve is saved for when a processable source is available.
+          </p>
+        </div>
+      )}
+
       <div className={`glass-panel overflow-hidden ${active ? "" : "opacity-70"}`}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle p-5">
           <div className="flex items-center gap-3">
@@ -69,7 +80,7 @@ export default function EqualizerScreen() {
             <div>
               <p className="text-[13.5px] font-semibold">Graphic equalizer</p>
               <p className="text-[11.5px] text-text-secondary">
-                {active ? "Signal is routed through the filter chain." : "Bypassed. Enable it to hear the curve."}
+                {equalizerActive ? (active ? "Signal is routed through the filter chain." : "Bypassed. Enable it to hear the curve.") : "Filters are configured but not attached to this source."}
               </p>
             </div>
           </div>
@@ -155,7 +166,7 @@ export default function EqualizerScreen() {
                 ))}
               </div>
               <p className="mt-2 text-[10.5px] text-text-muted">
-                {isPlaying ? "Reading the post-EQ signal." : equalizer.enabled ? "Enable playback to see the spectrum." : "EQ bypassed."}
+                {equalizerActive ? (isPlaying ? "Reading the post-EQ signal." : equalizer.enabled ? "Enable playback to see the spectrum." : "EQ bypassed.") : "No analyser for a direct stream."}
               </p>
             </div>
 

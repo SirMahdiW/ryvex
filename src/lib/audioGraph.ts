@@ -27,19 +27,53 @@ let preampNode: GainNode | null = null;
 let filters: BiquadFilterNode[] = [];
 let analyserNode: AnalyserNode | null = null;
 let lastState: EqualizerState | null = null;
+let blocked = false;
 
 export function isGraphReady(): boolean {
   return context !== null;
 }
 
 /**
+ * A MediaElementSource runs the media through the graph, but a cross-origin
+ * source without CORS headers is tainted: the browser outputs silence. Probe
+ * the resolved URL before attaching anything so playback is never muted.
+ */
+export async function canProcessSource(url: string): Promise<boolean> {
+  if (!url) return false;
+  try {
+    const target = new URL(url, window.location.href);
+    if (target.protocol === "blob:" || target.protocol === "data:") return true;
+    if (target.origin === window.location.origin) return true;
+    const response = await fetch(target.href, {
+      method: "GET",
+      headers: { Range: "bytes=0-1" },
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+    });
+    return response.ok || response.status === 206;
+  } catch {
+    return false;
+  }
+}
+
+/** Once a source is unprocessable the graph stays off for the session. */
+export function blockAudioGraph(): void {
+  blocked = true;
+}
+
+export function isAudioGraphBlocked(): boolean {
+  return blocked;
+}
+
+/**
  * Build the audio graph once per audio element. A MediaElementSource takes over
  * the element's output, so it must always be connected through to the destination.
  */
-export function ensureAudioGraph(audio: HTMLAudioElement): void {
-  if (context || typeof window === "undefined") return;
+export function ensureAudioGraph(audio: HTMLAudioElement): boolean {
+  if (blocked || context || typeof window === "undefined") return false;
   const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtor) return;
+  if (!AudioCtor) return false;
   try {
     context = new AudioCtor();
     sourceNode = context.createMediaElementSource(audio);
@@ -69,7 +103,9 @@ export function ensureAudioGraph(audio: HTMLAudioElement): void {
   } catch {
     context = null;
     sourceNode = null;
+    return false;
   }
+  return true;
 }
 
 export function applyEqualizer(state: EqualizerState): void {

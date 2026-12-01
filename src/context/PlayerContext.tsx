@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { ReactNode, RefObject } from "react";
 import { getStreamUrl } from "../lib/dataClient";
-import { ensureAudioGraph, resumeAudioGraph } from "../lib/audioGraph";
+import { blockAudioGraph, canProcessSource, ensureAudioGraph, isAudioGraphBlocked, isGraphReady, resumeAudioGraph } from "../lib/audioGraph";
 import type { Track } from "../types";
 import { useUser } from "./UserContext";
 
@@ -25,6 +25,7 @@ interface PlayerContextValue {
   shuffle: boolean;
   repeat: boolean;
   error: string | null;
+  equalizerActive: boolean;
   play: (track: Track, queue?: Track[]) => void;
   playAt: (tracks: Track[], index: number) => void;
   pause: () => void;
@@ -91,6 +92,7 @@ export function PlayerProvider({
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [equalizerActive, setEqualizerActive] = useState(() => !isAudioGraphBlocked());
   const [volume, setVolumeState] = useState(storedVolume);
   const [muted, setMuted] = useState(storedMuted);
 
@@ -103,11 +105,16 @@ export function PlayerProvider({
       setCurrentTime(0);
       setDuration(track.duration_seconds ?? track.duration ?? 0);
       try {
-        ensureAudioGraph(audio);
-        await resumeAudioGraph();
         const offlineUrl = await resolveOfflineUrl(track);
         const streamUrl = offlineUrl ?? track.stream_url ?? (await getStreamUrl(track.slug));
         if (token !== loadTokenRef.current) return;
+        if (!isAudioGraphBlocked() && (await canProcessSource(streamUrl))) {
+          ensureAudioGraph(audio);
+          await resumeAudioGraph();
+        } else {
+          blockAudioGraph();
+          setEqualizerActive(false);
+        }
         audio.src = streamUrl;
         audio.load();
         await audio.play();
@@ -160,8 +167,9 @@ export function PlayerProvider({
       return;
     }
     if (audio.src) {
-      ensureAudioGraph(audio);
-      void resumeAudioGraph();
+      if (!isAudioGraphBlocked() && isGraphReady()) {
+        void resumeAudioGraph();
+      }
       void audio.play().catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setError(cause instanceof Error ? cause.message : "Could not resume playback.");
@@ -355,6 +363,7 @@ export function PlayerProvider({
       shuffle,
       repeat,
       error,
+      equalizerActive,
       play,
       playAt,
       pause,
@@ -384,6 +393,7 @@ export function PlayerProvider({
       shuffle,
       repeat,
       error,
+      equalizerActive,
       play,
       playAt,
       pause,
