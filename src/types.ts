@@ -115,7 +115,34 @@ export interface Playlist {
   created_at: number;
 }
 
-export type Section = "home" | "results" | "browse" | "library";
+/** Every destination in the app. */
+export type View =
+  | "home"
+  | "search"
+  | "browse"
+  | "library"
+  | "playlists"
+  | "playlist"
+  | "favorites"
+  | "downloads"
+  | "categories"
+  | "category"
+  | "artist"
+  | "album"
+  | "profile"
+  | "settings"
+  | "equalizer"
+  | "premium"
+  | "notifications"
+  | "queue"
+  | "history"
+  | "nowplaying";
+
+export interface Route {
+  view: View;
+  param?: string;
+}
+
 export type BrowseFilter = { kind: "all" } | { kind: "category" | "artist"; slug: string };
 
 export interface ImportState {
@@ -126,6 +153,13 @@ export interface ImportState {
 }
 
 export interface AppData {
+  route: Route;
+  view: View;
+  navigate: (view: View, param?: string) => void;
+  canBack: boolean;
+  canForward: boolean;
+  back: () => void;
+  forward: () => void;
   hotTracks: Track[];
   results: Track[];
   freeResults: Track[];
@@ -133,9 +167,6 @@ export interface AppData {
   loading: boolean;
   error: string | null;
   isSearch: boolean;
-  canBack: boolean;
-  canForward: boolean;
-  section: Section;
   categories: Category[];
   trends: Artist[];
   browseTracks: Track[];
@@ -151,16 +182,20 @@ export interface AppData {
   search: (query: string) => void;
   refresh: () => void;
   goHome: () => void;
-  back: () => void;
-  forward: () => void;
   openBrowse: (filter?: BrowseFilter) => void;
   loadMoreBrowse: () => void;
   setBrowseOrder: (ordering: string) => void;
   openLibrary: () => void;
-  addLocalTracks: (tracks: Track[]) => void;
-  savePlaylist: (name: string, tracks: Track[]) => void;
   openPlaylist: (id: string) => void;
+  openArtist: (slug: string) => void;
+  openAlbum: (slug: string) => void;
+  openCategory: (slug: string) => void;
+  addLocalTracks: (tracks: Track[]) => void;
+  removeLocalTrack: (trackId: number) => void;
+  savePlaylist: (name: string, tracks: Track[]) => void;
+  renamePlaylist: (id: string, name: string) => void;
   deletePlaylist: (id: string) => void;
+  removeFromPlaylist: (id: string, trackId: number) => void;
   setImportUrl: (url: string) => void;
   runImport: () => void;
 }
@@ -186,9 +221,37 @@ export function formatTime(seconds: number): string {
   return `${minutes}:${rest.toString().padStart(2, "0")}`;
 }
 
+export function formatLongTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0 min";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.round((seconds % 3600) / 60);
+  if (hours > 0) return `${hours} hr ${minutes} min`;
+  return `${minutes} min`;
+}
+
 export function artistName(track: Track): string {
   const names = [track.artist.name, ...track.secondary_artists.map((artist) => artist.name)];
   return names.filter(Boolean).join(", ");
+}
+
+export function artistImage(artist: Artist, size: "thumbnail" | "medium" | "large" = "medium"): string | null {
+  const bySize = {
+    thumbnail: artist.image_thumbnail_url,
+    medium: artist.image_medium_url,
+    large: artist.image_large_url,
+  };
+  return bySize[size] ?? null;
+}
+
+export function albumKey(track: Track): string {
+  const date = track.release_date ?? track.release_date_shamsi ?? "unknown";
+  return `${track.artist.slug}:${date}`;
+}
+
+export function albumTitle(track: Track): string {
+  if (track.release_date_shamsi) return `Released ${track.release_date_shamsi}`;
+  if (track.release_date) return `Released ${track.release_date}`;
+  return "Single collection";
 }
 
 /**

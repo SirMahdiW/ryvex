@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "tapseda-player",
-  "version": "0.1.0",
+  "productName": "SirW music",
+  "version": "0.1.2",
   "identifier": "com.sirmahdi.tapseda-player",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "tapseda-player",
+        "title": "SirW music",
         "width": 1200,
         "height": 800,
         "minWidth": 900,
@@ -32,6 +32,10 @@
       "icons/128x128@2x.png",
       "icons/icon.ico",
       "icons/icon.icns"
-    ]
+    ],
+    "android": {
+      "versionCode": 1002,
+      "minSdkVersion": 24
+    }
   }
 }

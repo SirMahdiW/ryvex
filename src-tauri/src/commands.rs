@@ -1,7 +1,56 @@
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::models::{Artist, Category, Page, PlaylistImport, Track, TrackListResponse};
 use crate::scraper::AppState;
+
+#[derive(serde::Serialize)]
+pub struct DownloadInfo {
+    pub path: String,
+    pub size: u64,
+}
+
+#[tauri::command]
+pub async fn download_track(
+    slug: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<DownloadInfo, String> {
+    let url = state
+        .get_stream_url(&slug)
+        .await
+        .map_err(|error| error.to_string())?;
+    let client = reqwest::Client::builder()
+        .user_agent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        )
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(&url)
+        .header("Referer", "https://tapseda.com/")
+        .send()
+        .await
+        .map_err(|error| format!("network error: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {} from the audio host", response.status()));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("could not read the audio body: {error}"))?;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("downloads");
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let path = dir.join(format!("{slug}.m4a"));
+    std::fs::write(&path, &bytes).map_err(|error| error.to_string())?;
+    Ok(DownloadInfo {
+        path: path.to_string_lossy().to_string(),
+        size: bytes.len() as u64,
+    })
+}
 
 #[tauri::command]
 pub async fn search_tracks(query: String, state: State<'_, AppState>) -> Result<Vec<Track>, String> {

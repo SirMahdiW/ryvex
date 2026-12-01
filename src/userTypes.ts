@@ -1,0 +1,65 @@
+import type { Track } from "./types";
+
+export type ThemeId = "violet" | "obsidian" | "aurora";
+
+export interface Settings {
+  theme: ThemeId;
+  reduceMotion: boolean;
+  autoplay: boolean;
+  compactRows: boolean;
+  showExplicit: boolean;
+  animations: boolean;
+}
+
+export interface Profile {
+  name: string;
+  email: string;
+  joinedAt: number;
+  plan: "free" | "premium";
+  planCycle: "monthly" | "yearly";
+}
+
+export interface EqualizerState {
+  enabled: boolean;
+  preset: string;
+  preamp: number;
+  bands: number[];
+}
+
+export type DownloadStatus = "queued" | "downloading" | "done" | "error";
+
+export interface DownloadEntry {
+  track: Track;
+  status: DownloadStatus;
+  progress: number;
+  sizeBytes: number;
+  at: number;
+  path?: string;
+  error?: string;
+}
+
+export interface HistoryEntry {
+  track: Track;
+  at: number;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  at: number;
+  read: boolean;
+  kind: "release" | "download" | "account" | "tip";
+}
+
+export interface UserState {
+  favorites: Track[];
+  history: HistoryEntry[];
+  downloads: DownloadEntry[];
+  settings: Settings;
+  profile: Profile;
+  notifications: AppNotification[];
+  followedArtists: string[];
+  equalizer: EqualizerState;
+  totalListened: number;
+}

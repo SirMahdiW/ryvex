@@ -11,3 +11,12 @@ playwright-report/
 .DS_Store
 server/node_modules/
 src-tauri/gen/
+
+# build artefacts and generated design assets
+*.apk
+*.aab
+*.idsig
+design-sheet/
+design-sheet.png
+release/
+design-sheet.html

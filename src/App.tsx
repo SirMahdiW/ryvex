@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Shell from "./components/Shell";
+import { NavProvider } from "./context/NavContext";
 import { PlayerProvider } from "./context/PlayerContext";
+import { UserProvider } from "./context/UserContext";
 import {
   browseTracks,
   DataError,
@@ -18,8 +20,9 @@ import type {
   Category,
   ImportState,
   Playlist,
-  Section,
+  Route,
   Track,
+  View,
 } from "./types";
 
 const PLAYLIST_KEY = "tapseda-player-playlists";
@@ -38,7 +41,7 @@ function loadStoredPlaylists(): Playlist[] {
 function persistPlaylists(playlists: Playlist[]): void {
   const portable = playlists.map((playlist) => ({
     ...playlist,
-    // Blob URLs die with the page; only TapSeda rows survive a reload.
+    // Blob URLs die with the page; only rows that can be refetched survive a reload.
     tracks: playlist.tracks
       .filter((track) => track.source === "tapseda")
       .map((track) => ({ ...track, stream_url: null })),
@@ -50,21 +53,43 @@ function persistPlaylists(playlists: Playlist[]): void {
   }
 }
 
+function parseHash(): Route | null {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  if (!raw) return null;
+  const [view, ...rest] = raw.split("/");
+  const param = rest.join("/");
+  const known: View[] = [
+    "home", "search", "browse", "library", "playlists", "playlist", "favorites", "downloads",
+    "categories", "category", "artist", "album", "profile", "settings", "equalizer", "premium",
+    "notifications", "queue", "history", "nowplaying",
+  ];
+  if (!known.includes(view as View)) return null;
+  return { view: view as View, param: param || undefined };
+}
+
+function hashFor(route: Route): string {
+  return `#/${route.view}${route.param ? `/${route.param}` : ""}`;
+}
+
 const emptyImport: ImportState = { loading: false, url: "", result: null, error: null };
 
 export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const browseTokenRef = useRef(0);
+  const initialRoute = useRef<Route>(parseHash() ?? { view: "home" }).current;
+
+  const [nav, setNav] = useState<{ entries: Route[]; index: number }>({
+    entries: [initialRoute],
+    index: 0,
+  });
+  const route = nav.entries[nav.index];
+
   const [hotTracks, setHotTracks] = useState<Track[]>([]);
   const [results, setResults] = useState<Track[]>([]);
   const [freeResults, setFreeResults] = useState<Track[]>([]);
   const [query, setQuery] = useState("");
-  const [isSearch, setIsSearch] = useState(false);
-  const [section, setSection] = useState<Section>("home");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [history, setHistory] = useState<string[]>([""]);
-  const [historyIndex, setHistoryIndex] = useState(0);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [trends, setTrends] = useState<Artist[]>([]);
@@ -79,6 +104,42 @@ export default function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>(loadStoredPlaylists);
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [importing, setImporting] = useState<ImportState>(emptyImport);
+
+  const navigate = useCallback((view: View, param?: string) => {
+    setNav((current) => {
+      const target = current.entries[current.index];
+      if (target?.view === view && target?.param === param) return current;
+      return {
+        entries: [...current.entries.slice(0, current.index + 1), { view, param }],
+        index: current.index + 1,
+      };
+    });
+  }, []);
+
+  const back = useCallback(() => {
+    setNav((current) => (current.index > 0 ? { ...current, index: current.index - 1 } : current));
+  }, []);
+
+  const forward = useCallback(() => {
+    setNav((current) =>
+      current.index < current.entries.length - 1 ? { ...current, index: current.index + 1 } : current,
+    );
+  }, []);
+
+  // Deep links: #/artist/<slug>, and the browser back button map to the in-app history.
+  useEffect(() => {
+    const next = hashFor(route);
+    if (window.location.hash !== next) window.location.hash = next;
+  }, [route]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const parsed = parseHash();
+      if (parsed) navigate(parsed.view, parsed.param);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [navigate]);
 
   const loadHot = useCallback(async () => {
     setLoading(true);
@@ -154,51 +215,35 @@ export default function App() {
       .catch(() => setTrends([]));
   }, [loadHot]);
 
-  const navigate = useCallback(
+  const search = useCallback(
     (term: string) => {
-      setQuery(term);
-      setIsSearch(term.length > 0);
-      setSection(term ? "results" : "home");
-      setHistory((previous) => [...previous.slice(0, historyIndex + 1), term]);
-      setHistoryIndex((index) => index + 1);
-      if (term) void loadSearch(term);
+      const trimmed = term.trim();
+      setQuery(trimmed);
+      if (!trimmed) {
+        navigate("home");
+        return;
+      }
+      navigate("search");
+      void loadSearch(trimmed);
     },
-    [historyIndex, loadSearch],
+    [loadSearch, navigate],
   );
-
-  const goTo = useCallback(
-    (index: number) => {
-      if (index < 0 || index >= history.length) return;
-      const term = history[index];
-      setHistoryIndex(index);
-      setQuery(term);
-      setIsSearch(term.length > 0);
-      setSection(term ? "results" : "home");
-      if (term) void loadSearch(term);
-    },
-    [history, loadSearch],
-  );
-
-  const search = useCallback((term: string) => navigate(term.trim()), [navigate]);
-  const goHome = useCallback(() => goTo(0), [goTo]);
-  const back = useCallback(() => goTo(historyIndex - 1), [goTo, historyIndex]);
-  const forward = useCallback(() => goTo(historyIndex + 1), [goTo, historyIndex]);
 
   const refresh = useCallback(() => {
-    if (section === "results" && query) void loadSearch(query);
-    else if (section === "browse") void loadBrowse(browsePage, browseFilter, browseOrder, false);
+    if (route.view === "search" && query) void loadSearch(query);
+    else if (route.view === "browse") void loadBrowse(browsePage, browseFilter, browseOrder, false);
     else void loadHot();
-  }, [section, query, loadSearch, loadHot, loadBrowse, browsePage, browseFilter, browseOrder]);
+  }, [route.view, query, loadSearch, loadHot, loadBrowse, browsePage, browseFilter, browseOrder]);
 
   const openBrowse = useCallback(
     (filter: BrowseFilter = { kind: "all" }) => {
-      setSection("browse");
-      setIsSearch(false);
+      const ordering = filter.kind === "all" ? "-play_count" : browseOrder;
       setBrowseFilter(filter);
-      setBrowseOrderState(filter.kind === "all" ? "-play_count" : browseOrder);
-      void loadBrowse(1, filter, filter.kind === "all" ? "-play_count" : browseOrder, false);
+      setBrowseOrderState(ordering);
+      navigate("browse");
+      void loadBrowse(1, filter, ordering, false);
     },
-    [browseOrder, loadBrowse],
+    [browseOrder, loadBrowse, navigate],
   );
 
   const loadMoreBrowse = useCallback(() => {
@@ -215,15 +260,14 @@ export default function App() {
     [browseFilter, loadBrowse],
   );
 
-  const openLibrary = useCallback(() => {
-    setSection("library");
-    setIsSearch(false);
+  const addLocalTracks = useCallback((tracks: Track[]) => {
+    if (tracks.length === 0) return;
+    setLocalTracks((current) => [...tracks, ...current]);
   }, []);
 
-  const addLocalTracks = useCallback((tracks: Track[]) => {
-    setLocalTracks((current) => [...tracks, ...current]);
-    openLibrary();
-  }, [openLibrary]);
+  const removeLocalTrack = useCallback((trackId: number) => {
+    setLocalTracks((current) => current.filter((track) => track.id !== trackId));
+  }, []);
 
   const savePlaylist = useCallback((name: string, tracks: Track[]) => {
     setPlaylists((current) => {
@@ -241,9 +285,22 @@ export default function App() {
     });
   }, []);
 
-  const openPlaylist = useCallback((id: string) => {
-    setActivePlaylistId(id);
-    setSection("library");
+  const openPlaylist = useCallback(
+    (id: string) => {
+      setActivePlaylistId(id);
+      navigate("playlist", id);
+    },
+    [navigate],
+  );
+
+  const renamePlaylist = useCallback((id: string, name: string) => {
+    setPlaylists((current) => {
+      const next = current.map((playlist) =>
+        playlist.id === id ? { ...playlist, name: name.trim() || playlist.name } : playlist,
+      );
+      persistPlaylists(next);
+      return next;
+    });
   }, []);
 
   const deletePlaylist = useCallback((id: string) => {
@@ -253,6 +310,18 @@ export default function App() {
       return next;
     });
     setActivePlaylistId((current) => (current === id ? null : current));
+  }, []);
+
+  const removeFromPlaylist = useCallback((id: string, trackId: number) => {
+    setPlaylists((current) => {
+      const next = current.map((playlist) =>
+        playlist.id === id
+          ? { ...playlist, tracks: playlist.tracks.filter((track) => track.id !== trackId) }
+          : playlist,
+      );
+      persistPlaylists(next);
+      return next;
+    });
   }, []);
 
   const setImportUrl = useCallback((url: string) => {
@@ -281,50 +350,66 @@ export default function App() {
       });
   }, [importing.url, savePlaylist]);
 
+  const navApi = {
+    route,
+    view: route.view,
+    navigate,
+    back,
+    forward,
+    canBack: nav.index > 0,
+    canForward: nav.index < nav.entries.length - 1,
+  };
+
+  const data = {
+    ...navApi,
+    hotTracks,
+    results,
+    freeResults,
+    query,
+    loading,
+    error,
+    isSearch: route.view === "search",
+    categories,
+    trends,
+    browseTracks: browseTracksState,
+    browseArtists,
+    browsePage,
+    browseCount,
+    browseOrder,
+    browseFilter,
+    localTracks,
+    playlists,
+    activePlaylistId,
+    importing,
+    search,
+    refresh,
+    goHome: () => navigate("home"),
+    openBrowse,
+    loadMoreBrowse,
+    setBrowseOrder,
+    openLibrary: () => navigate("library"),
+    openPlaylist,
+    openArtist: (slug: string) => navigate("artist", slug),
+    openAlbum: (slug: string) => navigate("album", slug),
+    openCategory: (slug: string) => navigate("category", slug),
+    addLocalTracks,
+    removeLocalTrack,
+    savePlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    removeFromPlaylist,
+    setImportUrl,
+    runImport,
+  };
+
   return (
-    <PlayerProvider audioRef={audioRef}>
-      <audio ref={audioRef} preload="metadata" />
-      <Shell
-        data={{
-          hotTracks,
-          results,
-          freeResults,
-          query,
-          loading,
-          error,
-          isSearch,
-          canBack: historyIndex > 0,
-          canForward: historyIndex < history.length - 1,
-          section,
-          categories,
-          trends,
-          browseTracks: browseTracksState,
-          browseArtists,
-          browsePage,
-          browseCount,
-          browseOrder,
-          browseFilter,
-          localTracks,
-          playlists,
-          activePlaylistId,
-          importing,
-          search,
-          refresh,
-          goHome,
-          back,
-          forward,
-          openBrowse,
-          loadMoreBrowse,
-          setBrowseOrder,
-          openLibrary,
-          addLocalTracks,
-          savePlaylist,
-          openPlaylist,
-          deletePlaylist,
-          setImportUrl,
-          runImport,
-        }}
-      />
-    </PlayerProvider>
+    <UserProvider audioRef={audioRef}>
+      <PlayerProvider audioRef={audioRef}>
+        <NavProvider value={navApi}>
+          <audio ref={audioRef} preload="metadata" />
+          <Shell data={data} />
+        </NavProvider>
+      </PlayerProvider>
+    </UserProvider>
   );
 }

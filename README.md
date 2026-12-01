@@ -1,4 +1,4 @@
-# tapseda-player
+# SirW music
 
 A cross-platform music player for [TapSeda](https://tapseda.com) with one React/TypeScript codebase and three targets:
 
@@ -6,7 +6,62 @@ A cross-platform music player for [TapSeda](https://tapseda.com) with one React/
 - **Mobile** (Android / iOS) via Tauri 2 mobile + the same Rust scraper and the same UI.
 - **Web** (any modern browser) via a Vite static build that talks to the included Express proxy.
 
-Spotify-style three-pane layout reimagined in blue. Dark only. No login, no database, no paid keys.
+Dark-only neon-violet glass interface with two independent layouts: a dense three-pane Windows desktop shell and a native-feeling iPhone shell with its own header, tab bar and full-screen player. No login, no database, no paid keys.
+
+## Design system
+
+All tokens live in `src/index.css`; `tailwind.config.ts` maps them to utility names, so no component hard-codes a hex value.
+
+- **Surfaces:** near-black violet base `#07060e`, `bg-surface` / `bg-elevated` glass layers, hairline `border-subtle`, 22px card radius.
+- **Accents:** `--accent` `#a855f7` (violet), `--accent-2` `#ec4899` (magenta), plus `success`/`danger`/`warning`.
+- **Themes:** `data-theme="violet" | "obsidian" | "aurora"` on `<html>`, switched from Settings and persisted.
+- **Motion:** `data-motion` and `data-density` root attributes; every animation is gated on `prefers-reduced-motion` *and* the user's own reduce-motion switch.
+- **Ambient:** a slow drifting aurora behind the app shell and a glow ring on the active cover, both paused when audio is not playing.
+- **Primitives:** `components/ui.tsx` (`Cover`, `ArtistAvatar`, `ScreenHeader`, `EmptyState`, `StatTile`, `Toggle`, `Segmented`, `SectionHeading`, `ProgressBar`) and the `.glass-panel` / `.glass-soft` / `.btn` / `.chip` / `.seg` / `.nav-row` / `.range` classes in `index.css`.
+
+## Screens
+
+Sixteen built screens plus the routes that feed them. Every one has loading skeletons, an empty state, and working interactions — nothing is a static mock.
+
+| Screen | Route | Highlights |
+| --- | --- | --- |
+| Home | `#/home` | hero pick, quick tiles, recent plays, trending, genres, artists, listening stats |
+| Search | `#/search` | debounced live search, top result, TapSeda + free previews, recent queries, mood chips |
+| Browse | `#/browse` | live pagination, ordering select, genre filter, local filter box, trending sidebar |
+| Library | `#/library` | drag-and-drop local audio, Spotify import, playlist shelf, storage summary |
+| Playlists | `#/playlists` | create empty or from queue, delete, open |
+| Playlist | `#/playlist/:id` | rename, delete, remove tracks, play all, shuffle |
+| Favorites | `#/favorites` | card grid + row list, play all, per-track remove |
+| Downloads | `#/downloads` | real download progress, saved size, retry, remove, play offline |
+| Categories | `#/categories` | every genre with counts, local filter |
+| Category | `#/category/:slug` | paginated artist grid for one genre |
+| Artist | `#/artist/:slug` | backdrop, verified badge, follow, popular tracks, releases, appears-on |
+| Album | `#/album/:slug` | release header, grouped track list, play release |
+| Profile | `#/profile` | editable name/email, listening totals, storage bars, shortcuts |
+| Settings | `#/settings` | 3 themes, motion/compact toggles, playback, storage, reset |
+| Equalizer | `#/equalizer` | ten real biquad bands, preamp, presets, live analyser |
+| Premium | `#/premium` | three tiers, monthly/yearly, local demo activation, comparison table |
+| Notifications | `#/notifications` | read/unread filter, mark all, clear |
+| Queue / History | `#/queue`, `#/history` | reorder, remove, clear, per-play timestamps |
+| Now Playing | `#/nowplaying` | full artwork, seek, transport, volume, up-next, metadata |
+
+Routes are hash-based (`#/view/param`), so the browser back button works and every screen can be deep-linked — which is how the design sheet screenshots were produced.
+
+## State layer
+
+Three providers, in this order: `UserProvider` → `PlayerProvider` → `NavProvider` → `Shell`.
+
+- **`UserContext`** owns durable data under `sirw-music:user:v1`: favorites, history (capped at 120), downloads, settings, profile, notifications, followed artists, equalizer curve and total listened. It applies `data-theme`, `data-motion` and `data-density` to `<html>`.
+- **`PlayerContext`** owns the single `<audio>` element, queue, shuffle/repeat, mute, and records history on real playback. It resolves offline copies before network URLs.
+- **`NavContext`** exposes `route`, `navigate`, `back`, `forward`, `canBack` so screens never reach into `App`.
+- **`App.tsx`** keeps only catalogue/browse/playlist/search state and the hash ↔ route sync.
+
+## Offline downloads and the equalizer
+
+These are real, not decorative:
+
+- **Downloads** fetch the resolved stream with progress reporting. Under Tauri the new `download_track` Rust command writes `<app_data>/downloads/<slug>.m4a` and returns `{ path, size }`; in the browser the bytes go into IndexedDB (`sirw-music` / `offline-tracks`) and play back from a blob URL. Failed downloads keep a real error string and expose retry — no optimistic "downloaded" state.
+- **Equalizer** is ten `BiquadFilterNode`s (32 Hz–16 kHz) plus a preamp `GainNode` and an `AnalyserNode`, wired once per audio element via `MediaElementAudioSourceNode`. Bypass disconnects the chain. Six presets; custom curves persist.
 
 ## Architecture
 

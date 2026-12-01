@@ -9,7 +9,9 @@ import {
 } from "react";
 import type { ReactNode, RefObject } from "react";
 import { getStreamUrl } from "../lib/dataClient";
+import { ensureAudioGraph, resumeAudioGraph } from "../lib/audioGraph";
 import type { Track } from "../types";
+import { useUser } from "./UserContext";
 
 interface PlayerContextValue {
   currentTrack: Track | null;
@@ -18,16 +20,23 @@ interface PlayerContextValue {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   queue: Track[];
   shuffle: boolean;
   repeat: boolean;
   error: string | null;
   play: (track: Track, queue?: Track[]) => void;
+  playAt: (tracks: Track[], index: number) => void;
   pause: () => void;
   toggle: () => void;
   seek: (seconds: number) => void;
   setVolume: (volume: number) => void;
+  toggleMute: () => void;
   enqueue: (track: Track) => void;
+  playNext: (track: Track) => void;
+  removeFromQueue: (trackId: number) => void;
+  moveInQueue: (from: number, to: number) => void;
+  clearQueue: () => void;
   next: () => void;
   prev: () => void;
   toggleShuffle: () => void;
@@ -37,6 +46,7 @@ interface PlayerContextValue {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 const VOLUME_KEY = "tapseda-player-volume";
+const MUTE_KEY = "sirw-music-muted";
 
 function storedVolume(): number {
   try {
@@ -49,6 +59,14 @@ function storedVolume(): number {
   }
 }
 
+function storedMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MUTE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export function PlayerProvider({
   audioRef,
   children,
@@ -56,11 +74,14 @@ export function PlayerProvider({
   audioRef: RefObject<HTMLAudioElement>;
   children: ReactNode;
 }) {
+  const { recordPlay, resolveOfflineUrl, settings } = useUser();
   const queueRef = useRef<Track[]>([]);
   const currentRef = useRef<Track | null>(null);
   const shuffleRef = useRef(false);
   const repeatRef = useRef(false);
   const loadTokenRef = useRef(0);
+  const autoplayRef = useRef(settings.autoplay);
+  autoplayRef.current = settings.autoplay;
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -71,6 +92,7 @@ export function PlayerProvider({
   const [repeat, setRepeat] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolumeState] = useState(storedVolume);
+  const [muted, setMuted] = useState(storedMuted);
 
   const start = useCallback(
     async (track: Track) => {
@@ -81,7 +103,10 @@ export function PlayerProvider({
       setCurrentTime(0);
       setDuration(track.duration_seconds ?? track.duration ?? 0);
       try {
-        const streamUrl = track.stream_url ?? (await getStreamUrl(track.slug));
+        ensureAudioGraph(audio);
+        await resumeAudioGraph();
+        const offlineUrl = await resolveOfflineUrl(track);
+        const streamUrl = offlineUrl ?? track.stream_url ?? (await getStreamUrl(track.slug));
         if (token !== loadTokenRef.current) return;
         audio.src = streamUrl;
         audio.load();
@@ -92,19 +117,35 @@ export function PlayerProvider({
         setError(cause instanceof Error ? cause.message : "Could not start playback.");
       }
     },
-    [audioRef],
+    [audioRef, resolveOfflineUrl],
   );
 
   const play = useCallback(
     (track: Track, nextQueue?: Track[]) => {
-      const resolvedQueue = nextQueue && nextQueue.length > 0 ? nextQueue : queueRef.current.length > 0 ? queueRef.current : [track];
-      queueRef.current = resolvedQueue;
+      const resolvedQueue =
+        nextQueue && nextQueue.length > 0
+          ? nextQueue
+          : queueRef.current.length > 0
+            ? queueRef.current
+            : [track];
+      const withTrack = resolvedQueue.some((item) => item.id === track.id) ? resolvedQueue : [track, ...resolvedQueue];
+      queueRef.current = withTrack;
       currentRef.current = track;
-      setQueue(resolvedQueue);
+      setQueue(withTrack);
       setCurrentTrack(track);
+      recordPlay(track);
       void start(track);
     },
-    [start],
+    [recordPlay, start],
+  );
+
+  const playAt = useCallback(
+    (tracks: Track[], index: number) => {
+      const track = tracks[index];
+      if (!track) return;
+      play(track, tracks);
+    },
+    [play],
   );
 
   const pause = useCallback(() => {
@@ -119,6 +160,8 @@ export function PlayerProvider({
       return;
     }
     if (audio.src) {
+      ensureAudioGraph(audio);
+      void resumeAudioGraph();
       void audio.play().catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setError(cause instanceof Error ? cause.message : "Could not resume playback.");
@@ -154,9 +197,57 @@ export function PlayerProvider({
     [audioRef],
   );
 
+  const toggleMute = useCallback(() => {
+    setMuted((current) => {
+      const next = !current;
+      if (audioRef.current) audioRef.current.muted = next;
+      try {
+        window.localStorage.setItem(MUTE_KEY, String(next));
+      } catch {
+        // Ignore storage failures.
+      }
+      return next;
+    });
+  }, [audioRef]);
+
   const enqueue = useCallback((track: Track) => {
     if (queueRef.current.some((item) => item.id === track.id)) return;
     queueRef.current = [...queueRef.current, track];
+    setQueue(queueRef.current);
+  }, []);
+
+  const playNext = useCallback((track: Track) => {
+    const current = currentRef.current;
+    const filtered = queueRef.current.filter((item) => item.id !== track.id);
+    if (!current) {
+      queueRef.current = [track, ...filtered];
+    } else {
+      const index = filtered.findIndex((item) => item.id === current.id);
+      const insertAt = index < 0 ? 0 : index + 1;
+      queueRef.current = [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
+    }
+    setQueue(queueRef.current);
+  }, []);
+
+  const removeFromQueue = useCallback(
+    (trackId: number) => {
+      queueRef.current = queueRef.current.filter((item) => item.id !== trackId);
+      setQueue(queueRef.current);
+    },
+    [],
+  );
+
+  const moveInQueue = useCallback((from: number, to: number) => {
+    const items = [...queueRef.current];
+    if (from < 0 || from >= items.length || to < 0 || to >= items.length) return;
+    const [moved] = items.splice(from, 1);
+    items.splice(to, 0, moved);
+    queueRef.current = items;
+    setQueue(items);
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    queueRef.current = currentRef.current ? [currentRef.current] : [];
     setQueue(queueRef.current);
   }, []);
 
@@ -171,8 +262,13 @@ export function PlayerProvider({
       return;
     }
     const position = items.findIndex((item) => item.id === current.id);
-    play(items[(position + 1 + items.length) % items.length], items);
-  }, [play]);
+    const last = position === items.length - 1;
+    if (last && !repeatRef.current) {
+      audioRef.current?.pause();
+      return;
+    }
+    play(items[(position + 1) % items.length], items);
+  }, [audioRef, play]);
 
   const prev = useCallback(() => {
     const items = queueRef.current;
@@ -214,9 +310,9 @@ export function PlayerProvider({
           console.error("Repeat playback failed", cause);
           setError(cause instanceof Error ? cause.message : "Could not replay the track.");
         });
-      } else {
-        next();
+        return;
       }
+      if (autoplayRef.current) next();
     };
     const onError = () =>
       setError("The audio file could not be played. It may be unavailable or region-locked.");
@@ -242,6 +338,10 @@ export function PlayerProvider({
     if (audioRef.current) audioRef.current.volume = volume;
   }, [audioRef, volume]);
 
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+  }, [audioRef, muted]);
+
   const value = useMemo<PlayerContextValue>(
     () => ({
       currentTrack,
@@ -250,16 +350,23 @@ export function PlayerProvider({
       currentTime,
       duration,
       volume,
+      muted,
       queue,
       shuffle,
       repeat,
       error,
       play,
+      playAt,
       pause,
       toggle,
       seek,
       setVolume,
+      toggleMute,
       enqueue,
+      playNext,
+      removeFromQueue,
+      moveInQueue,
+      clearQueue,
       next,
       prev,
       toggleShuffle,
@@ -268,21 +375,27 @@ export function PlayerProvider({
     }),
     [
       currentTrack,
-      currentTrack?.id,
       isPlaying,
       currentTime,
       duration,
       volume,
+      muted,
       queue,
       shuffle,
       repeat,
       error,
       play,
+      playAt,
       pause,
       toggle,
       seek,
       setVolume,
+      toggleMute,
       enqueue,
+      playNext,
+      removeFromQueue,
+      moveInQueue,
+      clearQueue,
       next,
       prev,
       toggleShuffle,

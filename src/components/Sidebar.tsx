@@ -1,199 +1,212 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Compass, ExternalLink, Home, Library, ListMusic, Search, Settings2, Play, Music2 } from "lucide-react";
-import { usePlayer } from "../context/PlayerContext";
-import { useIsTauri } from "../lib/useIsTauri";
-import { APOLLO_STATION_URL, formatTime, trackCover } from "../types";
-import type { AppData, Track } from "../types";
+import {
+  Bell,
+  CloudDownload,
+  Compass,
+  AudioLines,
+  Heart,
+  History,
+  Home,
+  Library,
+  ListMusic,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  User,
+} from "lucide-react";
+import { useNav } from "../context/NavContext";
+import { useUser } from "../context/UserContext";
+import { gradientFor, initials } from "../lib/format";
+import type { AppData } from "../types";
+
+const groups: Array<{
+  title: string;
+  items: Array<{ label: string; view: Parameters<AppData["navigate"]>[0]; icon: typeof Home }>;
+}> = [
+  {
+    title: "Discover",
+    items: [
+      { label: "Home", view: "home", icon: Home },
+      { label: "Search", view: "search", icon: Search },
+      { label: "Browse all", view: "browse", icon: Compass },
+      { label: "Genres", view: "categories", icon: Sparkles },
+    ],
+  },
+  {
+    title: "Your music",
+    items: [
+      { label: "Library", view: "library", icon: Library },
+      { label: "Playlists", view: "playlists", icon: ListMusic },
+      { label: "Favorites", view: "favorites", icon: Heart },
+      { label: "Downloads", view: "downloads", icon: CloudDownload },
+    ],
+  },
+  {
+    title: "Audio",
+    items: [
+      { label: "Equalizer", view: "equalizer", icon: AudioLines },
+      { label: "Queue", view: "queue", icon: ListMusic },
+      { label: "History", view: "history", icon: History },
+    ],
+  },
+];
 
 export default function Sidebar({ data }: { data: AppData }) {
-  const [query, setQuery] = useState("");
-  const [showLibrary, setShowLibrary] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [term, setTerm] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const { queue, currentTrack, play } = usePlayer();
-  const isTauri = useIsTauri();
+  const { navigate, view } = useNav();
+  const { favorites, downloads, unreadCount, profile } = useUser();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = query.trim();
+    const trimmed = term.trim();
     if (trimmed) data.search(trimmed);
-  };
-
-  const openSearch = () => {
-    if (query.trim()) data.search(query.trim());
     else inputRef.current?.focus();
   };
 
-  const playHot = (track: Track) => play(track, data.hotTracks);
+  const counts: Partial<Record<string, number>> = {
+    favorites: favorites.length,
+    downloads: downloads.filter((entry) => entry.status === "done").length,
+    notifications: unreadCount,
+  };
 
   return (
-    <aside className="sidebar flex min-h-0 flex-col">
-      <div className="px-4 pb-5 pt-5">
-        <div className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.02em]">
-          <span>tapseda</span>
-          <span className="sidebar-label h-[6px] w-[6px] rounded-full bg-accent shadow-glow" />
-        </div>
+    <aside className="sidebar flex min-h-0 flex-col" data-region="sidebar">
+      <div className="relative z-10 px-4 pb-4 pt-5">
+        <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => navigate("home")}>
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-lg"
+            style={{ background: "linear-gradient(145deg, var(--accent), var(--accent-2))" }}
+          >
+            <Sparkles size={19} />
+          </span>
+          <span className="sidebar-label min-w-0">
+            <span className="block truncate text-[15px] font-semibold tracking-[-0.02em]">SirW music</span>
+            <span className="block text-[10px] uppercase tracking-[0.16em] text-text-muted">Premium player</span>
+          </span>
+        </button>
+
         <form className="mt-4" onSubmit={submit}>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={15} />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={14} />
             <input
               ref={inputRef}
-              className="search-pill w-full pl-9 text-[13px]"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search artists and tracks"
+              className="search-pill h-9 w-full pl-9 text-[12px]"
+              value={term}
+              onChange={(event) => setTerm(event.target.value)}
+              placeholder="Search"
               aria-label="Search tracks"
             />
           </div>
         </form>
       </div>
 
-      <nav className="flex flex-col gap-1 px-3">
-        <button type="button" className="nav-row" data-active={data.section === "home"} onClick={data.goHome} title="Home">
-          <Home size={17} />
-          <span className="sidebar-label text-[13px]">Home</span>
-        </button>
-        <button type="button" className="nav-row" data-active={data.isSearch} onClick={openSearch} title="Search">
-          <Search size={17} />
-          <span className="sidebar-label text-[13px]">Search</span>
-        </button>
-        <button
-          type="button"
-          className="nav-row"
-          data-active={data.section === "browse"}
-          onClick={() => data.openBrowse()}
-          title="Browse the full catalogue"
-        >
-          <Compass size={17} />
-          <span className="sidebar-label text-[13px]">Browse all</span>
-        </button>
-        <button
-          type="button"
-          className="nav-row"
-          data-active={data.section === "library"}
-          onClick={data.openLibrary}
-          title="Your Library"
-        >
-          <Library size={17} />
-          <span className="sidebar-label text-[13px]">Your Library</span>
-        </button>
-        <button
-          type="button"
-          className="nav-row"
-          data-active={showLibrary}
-          onClick={() => setShowLibrary((value) => !value)}
-          title="Session queue"
-        >
-          <ListMusic size={17} />
-          <span className="sidebar-label text-[13px]">Queue</span>
-        </button>
-      </nav>
-
-      {data.playlists.length > 0 ? (
-        <div className="sidebar-label mx-3 mt-3 max-h-32 overflow-y-auto rounded-md border border-border-subtle bg-bg-surface p-2">
-          <p className="px-1 pb-1 text-[11px] uppercase tracking-[0.08em] text-text-muted">Playlists</p>
-          {data.playlists.map((playlist) => (
-            <button
-              key={playlist.id}
-              type="button"
-              className="flex w-full items-center gap-2 rounded px-1 py-1.5 text-left text-[12px] hover:bg-bg-hover"
-              onClick={() => data.openPlaylist(playlist.id)}
-            >
-              <Music2 size={12} className="shrink-0 text-text-muted" />
-              <span className="truncate">{playlist.name}</span>
-              <span className="ml-auto font-mono text-[10px] text-text-muted">{playlist.tracks.length}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {showLibrary ? (
-        <div className="sidebar-label mx-3 mt-4 min-h-0 flex-1 overflow-y-auto rounded-md border border-border-subtle bg-bg-surface p-2">
-          <p className="px-1 pb-2 text-[11px] uppercase tracking-[0.08em] text-text-muted">Queue</p>
-          {queue.length === 0 ? (
-            <p className="px-1 text-[12px] text-text-secondary">Nothing queued yet.</p>
-          ) : (
-            queue.map((track, index) => (
-              <button
-                key={track.id}
-                type="button"
-                className="flex w-full items-center gap-2 rounded px-1 py-2 text-left hover:bg-bg-hover"
-                onClick={() => play(track, queue)}
-              >
-                <span className="w-4 font-mono text-[10px] text-text-muted">{index + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-[12px]">{track.title}</span>
-                {currentTrack?.id === track.id ? <span className="h-[6px] w-[6px] rounded-full bg-accent" /> : null}
-              </button>
-            ))
-          )}
-        </div>
-      ) : null}
-
-      <div className="sidebar-hot mt-6 min-h-0 flex-1 overflow-y-auto px-3">
-        <p className="px-2 pb-2 text-[11px] uppercase tracking-[0.08em] text-text-muted">Hot tracks</p>
-        {data.hotTracks.slice(0, 12).map((track, index) => (
-          <div key={track.id} className="group flex h-9 items-center gap-2 rounded px-2 hover:bg-bg-hover">
-            <span className="w-4 font-mono text-[10px] text-text-muted">{index + 1}</span>
-            <img
-              src={trackCover(track, "thumbnail") ?? ""}
-              alt=""
-              className="h-6 w-6 rounded object-cover"
-              onError={(event) => {
-                event.currentTarget.style.visibility = "hidden";
-              }}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] text-text-primary">{track.title}</p>
-              <p className="truncate text-[10px] text-text-secondary">{track.artist.name}</p>
+      <nav className="relative z-10 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-3">
+        {groups.map((group) => (
+          <div key={group.title}>
+            <p className="sidebar-section mb-1.5 px-3 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-text-muted">
+              {group.title}
+            </p>
+            <div className="flex flex-col gap-0.5">
+              {group.items.map(({ label, view: itemView, icon: Icon }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="nav-row"
+                  data-active={view === itemView}
+                  onClick={() => navigate(itemView)}
+                  title={label}
+                >
+                  <Icon size={16} className="shrink-0" />
+                  <span className="sidebar-label flex-1 truncate">{label}</span>
+                  {counts[itemView] ? (
+                    <span className="sidebar-label rounded-full bg-white/[0.08] px-1.5 py-0.5 font-mono text-[9.5px] text-text-secondary">
+                      {counts[itemView]}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
             </div>
-            <button
-              type="button"
-              className="icon-button h-6 w-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-              onClick={() => playHot(track)}
-              aria-label={`Play ${track.title}`}
-            >
-              <Play size={12} fill="currentColor" />
-            </button>
           </div>
         ))}
-      </div>
 
-      <div className="border-t border-border-subtle px-4 py-3">
-        {showSettings ? (
-          <div className="sidebar-footer-label mb-3 rounded-md border border-border-subtle bg-bg-surface p-3 text-[11px] leading-relaxed text-text-secondary">
-            <p className="pb-1 text-text-primary">{isTauri ? "Desktop bridge" : "Web proxy"}</p>
-            <p>Transport: {isTauri ? "Rust scraper" : "VITE_API_BASE / /api"}</p>
-            <p>Volume is saved locally.</p>
-            <a
-              className="mt-2 inline-flex items-center gap-1 text-accent hover:underline"
-              href={APOLLO_STATION_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Discover Apollo Music <ExternalLink size={11} />
-            </a>
+        {data.playlists.length > 0 ? (
+          <div className="sidebar-section">
+            <div className="mb-1.5 flex items-center justify-between px-3">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-text-muted">Playlists</p>
+              <button type="button" className="text-text-muted hover:text-text-primary" onClick={() => navigate("playlists")} aria-label="New playlist">
+                <Plus size={13} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {data.playlists.slice(0, 5).map((playlist) => (
+                <button
+                  key={playlist.id}
+                  type="button"
+                  className="nav-row h-9"
+                  data-active={data.route.param === playlist.id}
+                  onClick={() => data.openPlaylist(playlist.id)}
+                >
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[8px] font-bold text-white"
+                    style={{ background: gradientFor(playlist.id) }}
+                  >
+                    {playlist.tracks.length || "0"}
+                  </span>
+                  <span className="sidebar-label flex-1 truncate">{playlist.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setShowSettings((value) => !value)}
-            aria-label="Settings"
-          >
-            <Settings2 size={17} />
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="sidebar-footer-label text-[11px] text-text-muted">{queue.length} queued</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-bg-elevated text-text-secondary">
-              <Music2 size={15} />
+      </nav>
+
+      <div className="relative z-10 border-t border-border-subtle px-3 py-3">
+        <button
+          type="button"
+          className="nav-row"
+          data-active={view === "notifications"}
+          onClick={() => navigate("notifications")}
+          title="Notifications"
+        >
+          <Bell size={16} />
+          <span className="sidebar-label flex-1 truncate">Notifications</span>
+          {unreadCount > 0 ? (
+            <span className="sidebar-label flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[9px] text-white">
+              {unreadCount}
             </span>
-          </div>
-        </div>
-        <p className="sidebar-footer-label mt-2 font-mono text-[10px] text-text-muted">
-          {formatTime(data.hotTracks.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0))} in hot list
-        </p>
+          ) : null}
+        </button>
+        <button
+          type="button"
+          className="nav-row"
+          data-active={view === "settings"}
+          onClick={() => navigate("settings")}
+          title="Settings"
+        >
+          <Settings size={16} />
+          <span className="sidebar-label flex-1 truncate">Settings</span>
+        </button>
+
+        <button
+          type="button"
+          className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-border-subtle bg-white/[0.035] p-2 text-left hover:border-border-strong"
+          onClick={() => navigate("profile")}
+        >
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+            style={{ background: gradientFor(profile.email) }}
+          >
+            {initials(profile.name)}
+          </span>
+          <span className="sidebar-label min-w-0 flex-1">
+            <span className="block truncate text-[12px] font-medium">{profile.name}</span>
+            <span className="block text-[10px] text-text-muted">{profile.plan === "premium" ? "Premium" : "Free plan"}</span>
+          </span>
+          <User size={14} className="sidebar-label shrink-0 text-text-muted" />
+        </button>
       </div>
     </aside>
   );

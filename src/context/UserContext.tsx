@@ -1,0 +1,428 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { applyEqualizer, ensureAudioGraph, resumeAudioGraph } from "../lib/audioGraph";
+import { getStreamUrl, isTauriRuntime } from "../lib/dataClient";
+import { deleteOfflineTrack, fetchBlobWithProgress, getOfflineTrack, putOfflineTrack } from "../lib/offline";
+import { portableTrack, readJson, writeJson } from "../lib/storage";
+import type { Track } from "../types";
+import type {
+  AppNotification,
+  DownloadEntry,
+  EqualizerState,
+  HistoryEntry,
+  Profile,
+  Settings,
+  UserState,
+} from "../userTypes";
+import { EQ_PRESETS } from "../lib/audioGraph";
+
+const STORAGE_KEY = "sirw-music:user:v1";
+const HISTORY_LIMIT = 120;
+
+const defaultSettings: Settings = {
+  theme: "violet",
+  reduceMotion: false,
+  autoplay: true,
+  compactRows: false,
+  showExplicit: true,
+  animations: true,
+};
+
+const defaultProfile: Profile = {
+  name: "SirW listener",
+  email: "listener@sirw.music",
+  joinedAt: Date.now(),
+  plan: "free",
+  planCycle: "monthly",
+};
+
+const defaultEqualizer: EqualizerState = {
+  enabled: false,
+  preset: "flat",
+  preamp: 0,
+  bands: EQ_PRESETS[0].bands,
+};
+
+function seedNotifications(): AppNotification[] {
+  const now = Date.now();
+  return [
+    {
+      id: "welcome",
+      title: "Welcome to SirW music",
+      body: "Your library, favorites and equalizer settings are stored on this device.",
+      at: now - 1000 * 60 * 26,
+      read: false,
+      kind: "tip",
+    },
+    {
+      id: "apollo",
+      title: "Discover more with Apollo Station",
+      body: "Apollo Station is linked from Settings as a discovery companion for this player.",
+      at: now - 1000 * 60 * 60 * 6,
+      read: false,
+      kind: "release",
+    },
+    {
+      id: "quality",
+      title: "Studio-tuned equalizer",
+      body: "Ten bands, six presets and a preamp, driven by the Web Audio API.",
+      at: now - 1000 * 60 * 60 * 26,
+      read: true,
+      kind: "tip",
+    },
+  ];
+}
+
+function loadUser(): UserState {
+  const stored = readJson<Partial<UserState>>(STORAGE_KEY, {});
+  return {
+    favorites: Array.isArray(stored.favorites) ? stored.favorites : [],
+    history: Array.isArray(stored.history) ? stored.history : [],
+    downloads: Array.isArray(stored.downloads)
+      ? stored.downloads.map((entry) =>
+          entry.status === "downloading" || entry.status === "queued"
+            ? { ...entry, status: "error" as const, error: "Interrupted by a restart." }
+            : entry,
+        )
+      : [],
+    settings: { ...defaultSettings, ...(stored.settings ?? {}) },
+    profile: { ...defaultProfile, ...(stored.profile ?? {}) },
+    notifications: Array.isArray(stored.notifications) ? stored.notifications : seedNotifications(),
+    followedArtists: Array.isArray(stored.followedArtists) ? stored.followedArtists : [],
+    equalizer: { ...defaultEqualizer, ...(stored.equalizer ?? {}) },
+    totalListened: typeof stored.totalListened === "number" ? stored.totalListened : 0,
+  };
+}
+
+interface UserContextValue extends UserState {
+  isFavorite: (trackId: number) => boolean;
+  toggleFavorite: (track: Track) => void;
+  recordPlay: (track: Track) => void;
+  clearHistory: () => void;
+  resolveOfflineUrl: (track: Track) => Promise<string | null>;
+  startDownload: (track: Track) => Promise<void>;
+  removeDownload: (trackId: number) => void;
+  retryDownload: (track: Track) => Promise<void>;
+  downloadFor: (trackId: number) => DownloadEntry | undefined;
+  updateSettings: (patch: Partial<Settings>) => void;
+  updateProfile: (patch: Partial<Profile>) => void;
+  updateEqualizer: (patch: Partial<EqualizerState>) => void;
+  applyPreset: (presetId: string) => void;
+  toggleFollow: (slug: string) => void;
+  isFollowing: (slug: string) => boolean;
+  addNotification: (notification: Omit<AppNotification, "id" | "at" | "read">) => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  clearNotifications: () => void;
+  unreadCount: number;
+  downloadedBytes: number;
+  offlineIds: number[];
+}
+
+const UserContext = createContext<UserContextValue | null>(null);
+
+export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLAudioElement>; children: ReactNode }) {
+  const [state, setState] = useState<UserState>(loadUser);
+  const blobUrlsRef = useRef<Map<number, string>>(new Map());
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  useEffect(() => {
+    const portable: UserState = {
+      ...state,
+      favorites: state.favorites.map(portableTrack),
+      history: state.history.map((entry) => ({ ...entry, track: portableTrack(entry.track) })),
+      downloads: state.downloads.map((entry) => ({ ...entry, track: portableTrack(entry.track) })),
+    };
+    writeJson(STORAGE_KEY, portable);
+  }, [state]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = state.settings.theme;
+    root.dataset.motion = state.settings.reduceMotion || !state.settings.animations ? "reduced" : "full";
+    root.dataset.density = state.settings.compactRows ? "compact" : "cozy";
+  }, [state.settings.theme, state.settings.reduceMotion, state.settings.animations, state.settings.compactRows]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (state.equalizer.enabled) ensureAudioGraph(audio);
+    applyEqualizer(state.equalizer);
+    void resumeAudioGraph();
+  }, [audioRef, state.equalizer]);
+
+  const isFavorite = useCallback(
+    (trackId: number) => state.favorites.some((track) => track.id === trackId),
+    [state.favorites],
+  );
+
+  const toggleFavorite = useCallback((track: Track) => {
+    setState((current) => {
+      const exists = current.favorites.some((item) => item.id === track.id);
+      return {
+        ...current,
+        favorites: exists
+          ? current.favorites.filter((item) => item.id !== track.id)
+          : [portableTrack(track), ...current.favorites],
+      };
+    });
+  }, []);
+
+  const recordPlay = useCallback((track: Track) => {
+    setState((current) => {
+      const entry: HistoryEntry = { track: portableTrack(track), at: Date.now() };
+      const history = [entry, ...current.history.filter((item) => item.track.id !== track.id)].slice(0, HISTORY_LIMIT);
+      const seconds = track.duration_seconds ?? track.duration ?? 0;
+      return { ...current, history, totalListened: current.totalListened + Math.max(0, seconds) };
+    });
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    setState((current) => ({ ...current, history: [] }));
+  }, []);
+
+  const patchDownload = useCallback((trackId: number, patch: Partial<DownloadEntry>) => {
+    setState((current) => ({
+      ...current,
+      downloads: current.downloads.map((entry) => (entry.track.id === trackId ? { ...entry, ...patch } : entry)),
+    }));
+  }, []);
+
+  const startDownload = useCallback(
+    async (track: Track) => {
+      if (!track.slug || track.source !== "tapseda") {
+        setState((current) => ({
+          ...current,
+          downloads: [
+            {
+              track: portableTrack(track),
+              status: "error",
+              progress: 0,
+              sizeBytes: 0,
+              at: Date.now(),
+              error: "Only TapSeda tracks can be saved here.",
+            },
+            ...current.downloads.filter((entry) => entry.track.id !== track.id),
+          ],
+        }));
+        return;
+      }
+      setState((current) => ({
+        ...current,
+        downloads: [
+          { track: portableTrack(track), status: "downloading", progress: 0, sizeBytes: 0, at: Date.now() },
+          ...current.downloads.filter((entry) => entry.track.id !== track.id),
+        ],
+      }));
+      try {
+        if (isTauriRuntime()) {
+          const info = await invoke<{ path: string; size: number }>("download_track", { slug: track.slug });
+          patchDownload(track.id, { status: "done", progress: 1, sizeBytes: info.size, path: info.path });
+        } else {
+          const url = await getStreamUrl(track.slug);
+          const blob = await fetchBlobWithProgress(url, (fraction) => patchDownload(track.id, { progress: fraction }));
+          await putOfflineTrack(track.id, blob);
+          patchDownload(track.id, { status: "done", progress: 1, sizeBytes: blob.size });
+        }
+        setState((current) => ({
+          ...current,
+          notifications: [
+            {
+              id: `download-${track.id}-${Date.now()}`,
+              title: "Download ready",
+              body: `${track.title} is saved for offline listening.`,
+              at: Date.now(),
+              read: false,
+              kind: "download",
+            },
+            ...current.notifications,
+          ],
+        }));
+      } catch (cause) {
+        patchDownload(track.id, {
+          status: "error",
+          error:
+            cause instanceof Error
+              ? cause.message
+              : "The download failed. On the web build the audio host must allow CORS; the desktop app downloads natively.",
+        });
+      }
+    },
+    [patchDownload],
+  );
+
+  const retryDownload = useCallback((track: Track) => startDownload(track), [startDownload]);
+
+  const removeDownload = useCallback((trackId: number) => {
+    const cached = blobUrlsRef.current.get(trackId);
+    if (cached) {
+      URL.revokeObjectURL(cached);
+      blobUrlsRef.current.delete(trackId);
+    }
+    void deleteOfflineTrack(trackId).catch(() => undefined);
+    setState((current) => ({
+      ...current,
+      downloads: current.downloads.filter((entry) => entry.track.id !== trackId),
+    }));
+  }, []);
+
+  const resolveOfflineUrl = useCallback(async (track: Track) => {
+    const entry = stateRef.current.downloads.find((item) => item.track.id === track.id && item.status === "done");
+    if (!entry) return null;
+    if (entry.path) return convertFileSrc(entry.path);
+    const cached = blobUrlsRef.current.get(track.id);
+    if (cached) return cached;
+    const blob = await getOfflineTrack(track.id);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    blobUrlsRef.current.set(track.id, url);
+    return url;
+  }, []);
+
+  const downloadFor = useCallback(
+    (trackId: number) => state.downloads.find((entry) => entry.track.id === trackId),
+    [state.downloads],
+  );
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setState((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
+  }, []);
+
+  const updateProfile = useCallback((patch: Partial<Profile>) => {
+    setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
+  }, []);
+
+  const updateEqualizer = useCallback((patch: Partial<EqualizerState>) => {
+    setState((current) => ({ ...current, equalizer: { ...current.equalizer, ...patch } }));
+  }, []);
+
+  const applyPreset = useCallback((presetId: string) => {
+    const preset = EQ_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    setState((current) => ({
+      ...current,
+      equalizer: {
+        ...current.equalizer,
+        preset: preset.id,
+        bands: [...preset.bands],
+        preamp: preset.preamp ?? current.equalizer.preamp,
+      },
+    }));
+  }, []);
+
+  const toggleFollow = useCallback((slug: string) => {
+    setState((current) => ({
+      ...current,
+      followedArtists: current.followedArtists.includes(slug)
+        ? current.followedArtists.filter((item) => item !== slug)
+        : [...current.followedArtists, slug],
+    }));
+  }, []);
+
+  const isFollowing = useCallback((slug: string) => state.followedArtists.includes(slug), [state.followedArtists]);
+
+  const addNotification = useCallback((notification: Omit<AppNotification, "id" | "at" | "read">) => {
+    setState((current) => ({
+      ...current,
+      notifications: [
+        { ...notification, id: `note-${Date.now()}`, at: Date.now(), read: false },
+        ...current.notifications,
+      ],
+    }));
+  }, []);
+
+  const markNotificationRead = useCallback((id: string) => {
+    setState((current) => ({
+      ...current,
+      notifications: current.notifications.map((item) => (item.id === id ? { ...item, read: true } : item)),
+    }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setState((current) => ({
+      ...current,
+      notifications: current.notifications.map((item) => ({ ...item, read: true })),
+    }));
+  }, []);
+
+  const clearNotifications = useCallback(() => {
+    setState((current) => ({ ...current, notifications: [] }));
+  }, []);
+
+  const unreadCount = useMemo(
+    () => state.notifications.filter((item) => !item.read).length,
+    [state.notifications],
+  );
+  const downloadedBytes = useMemo(
+    () => state.downloads.reduce((sum, entry) => sum + (entry.status === "done" ? entry.sizeBytes : 0), 0),
+    [state.downloads],
+  );
+  const offlineIds = useMemo(
+    () => state.downloads.filter((entry) => entry.status === "done").map((entry) => entry.track.id),
+    [state.downloads],
+  );
+
+  const value = useMemo<UserContextValue>(
+    () => ({
+      ...state,
+      isFavorite,
+      toggleFavorite,
+      recordPlay,
+      clearHistory,
+      resolveOfflineUrl,
+      startDownload,
+      removeDownload,
+      retryDownload,
+      downloadFor,
+      updateSettings,
+      updateProfile,
+      updateEqualizer,
+      applyPreset,
+      toggleFollow,
+      isFollowing,
+      addNotification,
+      markNotificationRead,
+      markAllNotificationsRead,
+      clearNotifications,
+      unreadCount,
+      downloadedBytes,
+      offlineIds,
+    }),
+    [
+      state,
+      isFavorite,
+      toggleFavorite,
+      recordPlay,
+      clearHistory,
+      resolveOfflineUrl,
+      startDownload,
+      removeDownload,
+      retryDownload,
+      downloadFor,
+      updateSettings,
+      updateProfile,
+      updateEqualizer,
+      applyPreset,
+      toggleFollow,
+      isFollowing,
+      addNotification,
+      markNotificationRead,
+      markAllNotificationsRead,
+      clearNotifications,
+      unreadCount,
+      downloadedBytes,
+      offlineIds,
+    ],
+  );
+
+  return <UserContext.Provider value={value}>{children}</UserContext.Provider>;
+}
+
+export function useUser(): UserContextValue {
+  const context = useContext(UserContext);
+  if (!context) throw new Error("useUser must be used inside UserProvider");
+  return context;
+}
