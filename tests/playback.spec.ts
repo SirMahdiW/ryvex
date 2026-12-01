@@ -5,7 +5,7 @@ test("first track plays real audio through the Vite proxy", async ({ page }) => 
   page.on("pageerror", (error) => console.log("BROWSER_ERROR=" + error.message));
   await page.goto("/");
 
-  const firstCard = page.locator('button[aria-label^="Play "]').first();
+  const firstCard = page.locator('button[aria-label^="Play "]:visible').first();
   await expect(firstCard).toBeVisible({ timeout: 15_000 });
   await firstCard.click();
 

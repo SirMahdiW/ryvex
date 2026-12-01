@@ -6,7 +6,11 @@ A cross-platform music player for [TapSeda](https://tapseda.com) with one React/
 - **Mobile** (Android / iOS) via Tauri 2 mobile + the same Rust scraper and the same UI.
 - **Web** (any modern browser) via a Vite static build that talks to the included Express proxy.
 
-Dark-only neon-violet glass interface with two independent layouts: a dense three-pane Windows desktop shell and a native-feeling iPhone shell with its own header, tab bar and full-screen player. No login, no database, no paid keys.
+Dark-only deep-black interface with **three independently designed presentation layers** that share one design system, one brand and one set of tokens:
+
+- **Windows desktop application** (`?platform=desktop`): dedicated sidebar, command rail, persistent player, multi-column content, keyboard-friendly surfaces.
+- **GitHub Pages website** (`/`): standalone listening experience with sticky header, editorial landing, fixed bottom player, responsive.
+- **Mobile app** (`?platform=mobile`, or Tauri on a handset): native-feeling shell with safe-area aware header, bottom tabs, compact mini player, full-screen Now Playing layer.
 
 **Android build:** download `SirW-music-universal-release.apk` from the [latest release](https://github.com/SirMahdiW/tapseda-player/releases/latest). It is a signed universal APK covering `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, `minSdk 24`, `targetSdk 36`.
 
@@ -14,12 +18,23 @@ Dark-only neon-violet glass interface with two independent layouts: a dense thre
 
 All tokens live in `src/index.css`; `tailwind.config.ts` maps them to utility names, so no component hard-codes a hex value.
 
-- **Surfaces:** near-black violet base `#07060e`, `bg-surface` / `bg-elevated` glass layers, hairline `border-subtle`, 22px card radius.
-- **Accents:** `--accent` `#a855f7` (violet), `--accent-2` `#ec4899` (magenta), plus `success`/`danger`/`warning`.
+- **Surfaces:** near-black violet base `#050409`, `ink-0…ink-4` scale, `bg-base` / `bg-surface` / `bg-elevated`, hairline `line` (white at ~6% opacity), 14px card radius.
+- **Accents:** single controlled violet family — `--accent` `#8b5cf6`, `--accent-2` `#c084fc`, plus `success` / `danger` / `warning`. Artwork gradients are derived from the same family so generated tiles never leave the brand.
 - **Themes:** `data-theme="violet" | "obsidian" | "aurora"` on `<html>`, switched from Settings and persisted.
 - **Motion:** `data-motion` and `data-density` root attributes; every animation is gated on `prefers-reduced-motion` *and* the user's own reduce-motion switch.
-- **Ambient:** a slow drifting aurora behind the app shell and a glow ring on the active cover, both paused when audio is not playing.
-- **Primitives:** `components/ui.tsx` (`Cover`, `ArtistAvatar`, `ScreenHeader`, `EmptyState`, `StatTile`, `Toggle`, `Segmented`, `SectionHeading`, `ProgressBar`) and the `.glass-panel` / `.glass-soft` / `.btn` / `.chip` / `.seg` / `.nav-row` / `.range` classes in `index.css`.
+- **Ambient:** one soft accent glow behind heroes, disabled below `1280px`.
+- **Type:** `Geist` (bundled via `@fontsource`) with per-OS fallbacks; display scale — `display-xl` (clamp 38–64), `display-lg` (28–40), `section-title` (19), `eyebrow` (10/0.18em uppercase).
+- **Primitives:** `components/ui.tsx` (`Cover`, `ArtistAvatar`, `ScreenHeader`, `EmptyState`, `StatTile`, `Toggle`, `Segmented`, `SectionHeading`, `ProgressBar`) and the `.panel` / `.glass` / `.glass-soft` / `.btn` / `.chip` / `.seg` / `.nav-row` / `.range` classes in `index.css`.
+
+## Platform layers
+
+`src/platform.ts` resolves the presentation layer:
+
+- `desktop` — Tauri on a desktop form factor (mouse + keyboard). Shell: `components/desktop/*`.
+- `web` — any browser outside Tauri. Shell: `components/web/*` with the header/footer/fixed player.
+- `mobile` — Tauri on a touch/handheld form factor. Shell: `components/mobile/*` with full-screen Now Playing as a layer.
+
+`ScreenRouter` maps a route to the surface-appropriate screen. The home surface is fully split: `screens/home/DesktopHome.tsx`, `WebHome.tsx` and `MobileHome.tsx` compose their own layouts from the shared `useHomeData` selectors. Search keeps a mobile variant; the rest share the structure and adapt chrome scale.
 
 ## Screens
 
@@ -27,7 +42,7 @@ Sixteen built screens plus the routes that feed them. Every one has loading skel
 
 | Screen | Route | Highlights |
 | --- | --- | --- |
-| Home | `#/home` | hero pick, quick tiles, recent plays, trending, genres, artists, listening stats |
+| Home | `#/home` | hero pick, quick tiles, continue listening, trending, genres, artists, listening stats |
 | Search | `#/search` | debounced live search, top result, TapSeda + free previews, recent queries, mood chips |
 | Browse | `#/browse` | live pagination, ordering select, genre filter, local filter box, trending sidebar |
 | Library | `#/library` | drag-and-drop local audio, Spotify import, playlist shelf, storage summary |
@@ -508,7 +523,7 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | Spotify public import | yes | keyless embed `__NEXT_DATA__`, fuzzy-matched to TapSeda, unmatched reported |
 | local files / playlists | yes (session) | file picker + blob URLs, TapSeda playlists in `localStorage` |
 | android — build | yes | `Finished 1 APK at: …/universal/release/app-universal-release-unsigned.apk`, `ANDROID_BUILD_EXIT=0` |
-| android — install + UI | yes | `adb install` → `Success`, `pidof` → `11010`, Home rendered live data: `6 HOT TRACKS / 13 GENRES` |
+| android — install + UI | yes | `adb install` → `Success`, `pidof` → `24752`, Home rendered live data on the new build |
 | android — on-device playback | untested | MIUI blocks `adb shell input tap` (`INJECT_EVENTS`), so the play button could not be pressed from this shell |
 | ios | untested | not macOS |
 
@@ -519,8 +534,8 @@ Still not verified here: `npm run tauri:build` / production installers, `npm run
 | field | value |
 |-------|-------|
 | file | `dist-android/SirW-music-universal-release.apk` |
-| size | `56,535,548` bytes (53.9 MiB) |
-| sha256 | `F59E39AB5F6212C896E646A359D3749AEC670542C003D281736FE1C088903D38` |
+| size | `56,556,028` bytes (53.9 MiB) |
+| sha256 | `F4F3DAB1B8BD26FC84A180900C1A7CC56042C4CF4D5576938141E68211BC4886` |
 | package | `com.sirmahdi.tapseda_player` (`versionCode=1003`, `versionName=0.1.3`) |
 | sdk | `minSdk=24`, `targetSdk=36` |
 | abis | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |

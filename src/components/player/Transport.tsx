@@ -1,0 +1,179 @@
+import { Heart, ListMusic, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
+import { usePlayer } from "../../context/PlayerContext";
+import { useUser } from "../../context/UserContext";
+import { useNav } from "../../context/NavContext";
+import { formatTime } from "../../types";
+import { Cover } from "../ui";
+import JalebiBars from "../JalebiBars";
+
+export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
+  const { isPlaying, toggle, next, prev, shuffle, repeat, toggleShuffle, toggleRepeat } = usePlayer();
+  const button = size === "lg" ? 40 : size === "sm" ? 30 : 34;
+  const play = size === "lg" ? 52 : size === "sm" ? 38 : 42;
+  const icon = size === "lg" ? 19 : 16;
+  return (
+    <div className="flex items-center justify-center gap-1.5">
+      <button
+        type="button"
+        className="icon-button"
+        data-active={shuffle}
+        onClick={toggleShuffle}
+        aria-label="Shuffle"
+        aria-pressed={shuffle}
+        style={{ width: button, height: button }}
+      >
+        <Shuffle size={icon - 1} />
+      </button>
+      <button type="button" className="icon-button" onClick={prev} aria-label="Previous track" style={{ width: button, height: button }}>
+        <SkipBack size={icon} fill="currentColor" />
+      </button>
+      <button
+        type="button"
+        className="play-fab"
+        onClick={toggle}
+        aria-label={isPlaying ? "Pause" : "Play"}
+        style={{ width: play, height: play }}
+      >
+        {isPlaying ? <Pause size={size === "lg" ? 20 : 16} fill="currentColor" /> : <Play size={size === "lg" ? 20 : 16} fill="currentColor" className="translate-x-[1px]" />}
+      </button>
+      <button type="button" className="icon-button" onClick={next} aria-label="Next track" style={{ width: button, height: button }}>
+        <SkipForward size={icon} fill="currentColor" />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        data-active={repeat}
+        onClick={toggleRepeat}
+        aria-label="Repeat"
+        aria-pressed={repeat}
+        style={{ width: button, height: button }}
+      >
+        <Repeat size={icon - 1} />
+      </button>
+    </div>
+  );
+}
+
+export function SeekBar({ className = "" }: { className?: string }) {
+  const { currentTime, duration, seek } = usePlayer();
+  const total = duration || 0;
+  return (
+    <div className={`flex items-center gap-2.5 ${className}`}>
+      <span className="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-text-muted">{formatTime(currentTime)}</span>
+      <input
+        type="range"
+        min={0}
+        max={Math.max(1, total)}
+        step={0.5}
+        value={Math.min(currentTime, total || 1)}
+        onChange={(event) => seek(Number(event.target.value))}
+        className="range w-full"
+        aria-label="Seek"
+        style={{
+          background: `linear-gradient(90deg, var(--accent-hover) ${total ? (currentTime / total) * 100 : 0}%, rgba(255,255,255,0.13) ${total ? (currentTime / total) * 100 : 0}%)`,
+        }}
+      />
+      <span className="w-9 shrink-0 font-mono text-[10px] tabular-nums text-text-muted">{formatTime(total)}</span>
+    </div>
+  );
+}
+
+export function VolumeControl({ className = "" }: { className?: string }) {
+  const { volume, muted, setVolume, toggleMute } = usePlayer();
+  const Icon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  return (
+    <div className={`flex items-center gap-2 ${className}`}>
+      <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+        <Icon size={16} />
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={muted ? 0 : volume}
+        onChange={(event) => setVolume(Number(event.target.value))}
+        className="range w-[92px]"
+        aria-label="Volume"
+        style={{
+          background: `linear-gradient(90deg, var(--accent-hover) ${(muted ? 0 : volume) * 100}%, rgba(255,255,255,0.13) ${(muted ? 0 : volume) * 100}%)`,
+        }}
+      />
+    </div>
+  );
+}
+
+export function QueueButton() {
+  const { navigate } = useNav();
+  const { queue } = usePlayer();
+  return (
+    <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label={`Queue, ${queue.length} tracks`} title="Queue">
+      <ListMusic size={16} />
+    </button>
+  );
+}
+
+export function LikeButton({ size = 16 }: { size?: number }) {
+  const { currentTrack } = usePlayer();
+  const { isFavorite, toggleFavorite } = useUser();
+  if (!currentTrack) return null;
+  const liked = isFavorite(currentTrack.id);
+  return (
+    <button
+      type="button"
+      className="icon-button h-8 w-8"
+      data-active={liked}
+      onClick={() => toggleFavorite(currentTrack)}
+      aria-label={liked ? "Remove from favorites" : "Add to favorites"}
+      aria-pressed={liked}
+    >
+      <Heart size={size} fill={liked ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
+export function NowPlayingIdentity({ compact = false, onClick }: { compact?: boolean; onClick?: () => void }) {
+  const { currentTrack, isPlaying } = usePlayer();
+  const content = currentTrack ? (
+    <>
+      <div className="relative shrink-0">
+        <Cover
+          track={currentTrack}
+          size="thumbnail"
+          className={compact ? "h-10 w-10" : "h-12 w-12"}
+          rounded="rounded-[8px]"
+        />
+        {isPlaying ? (
+          <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-black/40 bg-accent">
+            <JalebiBars active className="scale-[0.55]" />
+          </span>
+        ) : null}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] font-medium text-text-primary">{currentTrack.title}</p>
+        <p className="truncate text-[11px] text-text-muted">{currentTrack.artist.name}</p>
+      </div>
+    </>
+  ) : (
+    <>
+      <div
+        className={`${compact ? "h-10 w-10" : "h-12 w-12"} flex shrink-0 items-center justify-center rounded-[8px] border border-border-subtle bg-white/[0.02] text-text-muted`}
+      >
+        <Music2 size={16} strokeWidth={1.6} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] font-medium text-text-secondary">Nothing playing</p>
+        <p className="truncate text-[11px] text-text-muted">Pick a track to begin</p>
+      </div>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Open now playing">
+        {content}
+      </button>
+    );
+  }
+  return <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>;
+}

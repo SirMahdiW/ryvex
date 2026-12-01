@@ -1,13 +1,14 @@
-/** Deterministic gradients so generated cards stay visually consistent. */
+/**
+ * Deterministic gradients so generated artwork stays inside the brand.
+ * One violet family with a single electric accent — no rainbow tiles.
+ */
 export const GRADIENTS = [
-  "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
-  "linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%)",
-  "linear-gradient(135deg, #db2777 0%, #f59e0b 100%)",
-  "linear-gradient(135deg, #8b5cf6 0%, #22d3ee 100%)",
-  "linear-gradient(135deg, #312e81 0%, #a855f7 100%)",
-  "linear-gradient(135deg, #be185d 0%, #7c3aed 100%)",
-  "linear-gradient(135deg, #0ea5e9 0%, #8b5cf6 100%)",
-  "linear-gradient(135deg, #f43f5e 0%, #7c3aed 100%)",
+  "linear-gradient(140deg, #5b21b6 0%, #a855f7 100%)",
+  "linear-gradient(140deg, #3b0764 0%, #7c3aed 100%)",
+  "linear-gradient(140deg, #4c1d95 0%, #c084fc 100%)",
+  "linear-gradient(140deg, #312e81 0%, #8b5cf6 100%)",
+  "linear-gradient(140deg, #6d28d9 0%, #d8b4fe 100%)",
+  "linear-gradient(140deg, #1e1b4b 0%, #6366f1 100%)",
 ];
 
 export function gradientFor(seed: string | number): string {

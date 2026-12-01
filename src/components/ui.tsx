@@ -1,14 +1,17 @@
 import { useState } from "react";
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Disc3, Music2 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { Artist, Track } from "../types";
 import { artistImage, trackCover } from "../types";
+import { gradientFor } from "../lib/format";
+import { usePlatform } from "../platform";
 
 export function Cover({
   track,
   size = "medium",
   className = "",
-  rounded = "rounded-2xl",
+  rounded = "rounded-[14px]",
   alt,
 }: {
   track: Track;
@@ -30,8 +33,11 @@ export function Cover({
           onError={() => setBroken(true)}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent/25 via-bg-elevated to-bg-deep">
-          <Music2 className="text-accent/60" size={28} />
+        <div
+          className="flex h-full w-full items-center justify-center"
+          style={{ background: gradientFor(track.slug || track.title) }}
+        >
+          <Music2 className="text-white/45" size={26} strokeWidth={1.5} />
         </div>
       )}
     </div>
@@ -54,8 +60,11 @@ export function ArtistAvatar({
       {source && !broken ? (
         <img src={source} alt={artist.name} className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(true)} />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent/30 to-accent-2/20">
-          <Disc3 className="text-white/60" size={26} />
+        <div
+          className="flex h-full w-full items-center justify-center"
+          style={{ background: gradientFor(artist.slug || artist.name) }}
+        >
+          <Disc3 className="text-white/50" size={24} strokeWidth={1.5} />
         </div>
       )}
     </div>
@@ -68,19 +77,19 @@ export function EmptyState({
   body,
   action,
 }: {
-  icon?: ComponentType<{ size?: number | string; className?: string }>;
+  icon?: LucideIcon;
   title: string;
   body: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="glass-soft flex flex-col items-center justify-center gap-4 px-6 py-14 text-center">
-      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-hover">
-        <Icon size={28} />
+    <div className="flex flex-col items-start gap-5 rounded-[16px] border border-dashed border-border-subtle px-6 py-10 sm:items-center sm:text-center">
+      <span className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-border-subtle bg-white/[0.03] text-text-secondary">
+        <Icon size={20} strokeWidth={1.5} />
       </span>
       <div>
-        <h3 className="text-[17px] font-semibold">{title}</h3>
-        <p className="mx-auto mt-1 max-w-[380px] text-[12.5px] leading-relaxed text-text-secondary">{body}</p>
+        <h3 className="text-[15px] font-semibold text-text-primary">{title}</h3>
+        <p className="mx-auto mt-1.5 max-w-[420px] text-[12.5px] leading-relaxed text-text-secondary">{body}</p>
       </div>
       {action}
     </div>
@@ -98,24 +107,46 @@ export function ScreenHeader({
   subtitle?: string;
   actions?: ReactNode;
 }) {
+  const platform = usePlatform();
+  const size = platform === "web" ? "text-[34px] sm:text-[40px]" : platform === "desktop" ? "text-[28px]" : "text-[26px]";
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <div className={`mb-6 flex flex-wrap items-end justify-between gap-4 ${platform === "web" ? "mb-9" : ""}`}>
       <div className="min-w-0">
-        {eyebrow ? <p className="eyebrow mb-2">{eyebrow}</p> : null}
-        <h1 className="text-[30px] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[34px]">{title}</h1>
-        {subtitle ? <p className="mt-2 max-w-[560px] text-[13px] leading-relaxed text-text-secondary">{subtitle}</p> : null}
+        {eyebrow ? <p className="kicker mb-2">{eyebrow}</p> : null}
+        <h1 className={`${size} font-semibold leading-[1.02] tracking-[-0.04em]`}>{title}</h1>
+        {subtitle ? <p className="mt-2.5 max-w-[620px] text-[13px] leading-relaxed text-text-secondary">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
 
+export function SectionHeading({
+  children,
+  action,
+  hint,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  hint?: string;
+}) {
+  return (
+    <div className="mb-4 flex items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h2 className="section-title">{children}</h2>
+        {hint ? <p className="mt-1 hidden text-[12px] text-text-muted sm:block">{hint}</p> : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  );
+}
+
 export function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="glass-soft px-4 py-3">
-      <p className="text-[10px] uppercase tracking-[0.16em] text-text-muted">{label}</p>
-      <p className="mt-1 truncate text-[20px] font-semibold tracking-[-0.02em]">{value}</p>
-      {hint ? <p className="mt-0.5 truncate text-[11px] text-text-secondary">{hint}</p> : null}
+    <div className="min-w-0 border-l border-border-subtle pl-4 first:border-l-0 first:pl-0">
+      <p className="kicker">{label}</p>
+      <p className="mt-1.5 truncate text-[22px] font-semibold tracking-[-0.03em] text-text-primary">{value}</p>
+      {hint ? <p className="mt-0.5 truncate text-[11px] text-text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -168,19 +199,20 @@ export function Segmented<T extends string>({
   );
 }
 
-export function SectionHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="mb-4 flex items-end justify-between gap-3">
-      <h2 className="section-title">{children}</h2>
-      {action}
-    </div>
-  );
-}
-
 export function ProgressBar({ value }: { value: number }) {
   return (
     <div className="progress-track">
       <div className="progress-fill" style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} />
+    </div>
+  );
+}
+
+/** Small, quiet metric used in page headers. */
+export function MetaStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-[11px] uppercase tracking-[0.14em] text-text-muted">{label}</p>
+      <p className="mt-1 text-[15px] font-medium text-text-primary">{value}</p>
     </div>
   );
 }

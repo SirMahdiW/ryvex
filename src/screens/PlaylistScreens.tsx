@@ -89,7 +89,7 @@ export function PlaylistsScreen({ data, mobile = false }: { data: AppData; mobil
                 <span className="flex aspect-square w-full flex-col justify-between p-4">
                   <ListMusic size={22} className="text-white/80" />
                   <span>
-                    <span className="block truncate text-[15px] font-bold text-white">{playlist.name}</span>
+                    <span className="block truncate text-[15px] font-semibold text-white">{playlist.name}</span>
                     <span className="mt-0.5 block text-[11px] text-white/70">
                       {playlist.tracks.length} tracks · {formatLongTime(playlistSeconds(playlist))}
                     </span>
@@ -199,7 +199,7 @@ export function PlaylistScreen({ data, mobile = false }: { data: AppData; mobile
               </button>
             </form>
           ) : (
-            <h1 className="truncate text-[32px] font-bold leading-tight tracking-[-0.04em]">{playlist.name}</h1>
+            <h1 className="truncate text-[32px] font-semibold leading-tight tracking-[-0.04em]">{playlist.name}</h1>
           )}
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-secondary">
             <span className="inline-flex items-center gap-1">

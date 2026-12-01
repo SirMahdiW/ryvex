@@ -50,7 +50,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
           <label className="relative">
             <span className="sr-only">Sort catalogue</span>
             <select
-              className="search-pill h-10 appearance-none py-0 pl-3 pr-9 text-[12px]"
+              className="search-pill h-9 appearance-none py-0 pl-3 pr-9 text-[12px]"
               value={data.browseOrder}
               onChange={(event) => data.setBrowseOrder(event.target.value)}
             >
@@ -64,6 +64,17 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
           </label>
         }
       />
+
+      <div className="relative">
+        <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" size={15} />
+        <input
+          className="search-pill w-full pl-10 text-[12.5px]"
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+          placeholder="Filter the loaded tracks"
+          aria-label="Filter loaded tracks"
+        />
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="chip" data-active={data.browseFilter.kind === "all"} onClick={() => data.openBrowse()}>
@@ -82,86 +93,72 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-        <div className="space-y-4">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={15} />
-            <input
-              className="search-pill w-full pl-11 text-[12.5px]"
-              value={term}
-              onChange={(event) => setTerm(event.target.value)}
-              placeholder="Filter the loaded page"
-              aria-label="Filter loaded tracks"
-            />
-          </div>
-
-          {visible.length > 0 ? (
-            <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white/[0.02]">
-              {visible.map((track, index) => (
-                <TrackRow
-                  key={`${track.id}-${index}`}
-                  track={track}
-                  index={index}
-                  queue={visible}
-                  active={currentTrack?.id === track.id}
-                  onPlay={() => play(track, visible)}
-                  mobile={mobile}
-                />
-              ))}
+      {visible.length > 0 ? (
+        <div className="border-t border-border-subtle">
+          {visible.map((track, index) => (
+            <div key={`${track.id}-${index}`} className="border-b border-border-subtle">
+              <TrackRow
+                track={track}
+                index={index}
+                queue={visible}
+                active={currentTrack?.id === track.id}
+                onPlay={() => play(track, visible)}
+                mobile={mobile}
+              />
             </div>
-          ) : !data.loading ? (
-            <EmptyState icon={Disc3} title="Nothing on this page" body="Try another genre, clear the filter or load more results." />
-          ) : null}
-
-          {data.loading ? <p className="text-[12px] text-text-secondary">Loading the catalogue…</p> : null}
-
-          {data.browseFilter.kind !== "category" && data.browseTracks.length < data.browseCount ? (
-            <button type="button" className="btn" onClick={data.loadMoreBrowse} disabled={data.loading}>
-              {data.loading ? <Loader2 size={14} className="animate-spin" /> : null} Load more
-            </button>
-          ) : null}
+          ))}
         </div>
+      ) : data.loading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 8 }).map((_, index) => (
+            <div key={index} className="skeleton h-[56px] w-full" />
+          ))}
+        </div>
+      ) : (
+        <EmptyState icon={Disc3} title="Nothing on this page" body="Try another genre, clear the filter or load more results." />
+      )}
 
-        {!mobile ? (
-          <aside className="space-y-4">
-            <div className="glass-panel p-5">
-              <p className="eyebrow mb-3">Trending artists</p>
-              <div className="space-y-2">
-                {data.trends.slice(0, 7).map((artist) => (
-                  <button
-                    key={artist.slug}
-                    type="button"
-                    className="flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-white/[0.05]"
-                    onClick={() => navigate("artist", artist.slug)}
-                  >
-                    <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-bold text-white"
-                      style={{ background: gradientFor(artist.slug) }}
-                    >
-                      {artistImage(artist, "thumbnail") ? (
-                        <img src={artistImage(artist, "thumbnail") ?? ""} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        initials(artist.name)
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-[12px]">{artist.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="glass-panel p-5">
-              <p className="eyebrow mb-2">Genres</p>
-              <div className="flex flex-wrap gap-2">
-                {data.categories.slice(0, 8).map((category) => (
-                  <button key={category.slug} type="button" className="chip" onClick={() => navigate("category", category.slug)}>
-                    {category.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </aside>
-        ) : null}
-      </div>
+      {data.browseFilter.kind !== "category" && data.browseTracks.length < data.browseCount ? (
+        <button type="button" className="btn" onClick={data.loadMoreBrowse} disabled={data.loading}>
+          {data.loading ? <Loader2 size={14} className="animate-spin" /> : null} Load more
+        </button>
+      ) : null}
+
+      {!mobile && data.trends.length > 0 ? (
+        <section className="pt-2">
+          <div className="mb-3 flex items-end justify-between">
+            <h2 className="text-[15px] font-semibold tracking-[-0.02em]">Trending artists</h2>
+            <span className="text-[11px] text-text-muted">Rising this month</span>
+          </div>
+          <div className="flex gap-4 overflow-x-auto pb-1">
+            {data.trends.slice(0, 8).map((artist) => {
+              const image = artistImage(artist, "thumbnail");
+              return (
+                <button
+                  key={artist.slug}
+                  type="button"
+                  className="w-[76px] shrink-0 text-center"
+                  onClick={() => navigate("artist", artist.slug)}
+                >
+                  <span className="block h-[76px] w-[76px] overflow-hidden rounded-full ring-1 ring-white/10">
+                    {image ? (
+                      <img src={image} alt={artist.name} className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span
+                        className="flex h-full w-full items-center justify-center text-[15px] font-semibold text-white"
+                        style={{ background: gradientFor(artist.slug) }}
+                      >
+                        {initials(artist.name)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-2 block truncate text-[11px] text-text-secondary">{artist.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -208,7 +205,7 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
               <span className="relative z-10 flex h-full flex-col justify-between">
                 <Sparkles size={18} className="text-white/70" />
                 <span>
-                  <span className="block truncate text-[16px] font-bold text-white">{category.name}</span>
+                  <span className="block truncate text-[16px] font-semibold text-white">{category.name}</span>
                   {category.farsi_name ? (
                     <span className="block truncate text-[11px] text-white/70">{category.farsi_name}</span>
                   ) : null}
@@ -275,7 +272,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
         <div className="relative z-10 flex flex-col justify-between gap-6 p-7 sm:flex-row sm:items-end sm:p-9">
           <div>
             <p className="eyebrow mb-2">Genre</p>
-            <h1 className="text-[36px] font-bold leading-none tracking-[-0.04em]">{category?.name ?? slug}</h1>
+            <h1 className="text-[36px] font-semibold leading-none tracking-[-0.04em]">{category?.name ?? slug}</h1>
             <p className="mt-2 max-w-[520px] text-[12.5px] text-white/70">
               {category?.description || "Artists published by TapSeda in this genre."}
             </p>
@@ -310,7 +307,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
               onClick={() => navigate("artist", artist.slug)}
             >
               <span
-                className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-full text-[22px] font-bold text-white shadow-lg ring-1 ring-white/10"
+                className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-full text-[22px] font-semibold text-white shadow-lg ring-1 ring-white/10"
                 style={{ background: gradientFor(artist.slug) }}
               >
                 {artistImage(artist, "medium") ? (
@@ -402,14 +399,14 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
             {image ? (
               <img src={image} alt={artist?.name ?? slug} className="h-full w-full object-cover" />
             ) : (
-              <span className="flex h-full w-full items-center justify-center bg-black/30 text-[36px] font-bold text-white">
+              <span className="flex h-full w-full items-center justify-center bg-black/30 text-[36px] font-semibold text-white">
                 {initials(artist?.name ?? slug)}
               </span>
             )}
           </span>
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-2">Artist</p>
-            <h1 className="flex flex-wrap items-center gap-2 text-[34px] font-bold leading-tight tracking-[-0.04em] sm:text-[42px]">
+            <h1 className="flex flex-wrap items-center gap-2 text-[34px] font-semibold leading-tight tracking-[-0.04em] sm:text-[42px]">
               {artist?.name ?? slug}
               {artist?.is_verified ? <BadgeCheck size={22} className="text-accent-hover" aria-label="Verified artist" /> : null}
             </h1>
@@ -620,7 +617,7 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
         <Cover track={track} size="large" className="h-[176px] w-[176px] shrink-0" rounded="rounded-2xl" />
         <div className="min-w-0">
           <p className="eyebrow mb-2">Release · {albumTitle(track)}</p>
-          <h1 className="truncate text-[30px] font-bold tracking-[-0.04em] sm:text-[38px]">{track.title}</h1>
+          <h1 className="truncate text-[30px] font-semibold tracking-[-0.04em] sm:text-[38px]">{track.title}</h1>
           <button
             type="button"
             className="mt-1 text-[13px] text-text-secondary hover:text-accent-hover hover:underline"

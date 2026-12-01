@@ -42,7 +42,7 @@ export default function QueueScreen() {
                 <button type="button" className="btn" data-active={shuffle} onClick={toggleShuffle}>
                   <Shuffle size={14} /> Shuffle
                 </button>
-                <button type="button" className="btn" data-active={shuffle} onClick={clearQueue} disabled={queue.length <= 1}>
+                <button type="button" className="btn" onClick={clearQueue} disabled={queue.length <= 1}>
                   <Trash2 size={14} /> Clear
                 </button>
               </>

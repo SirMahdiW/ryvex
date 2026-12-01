@@ -135,7 +135,7 @@ export default function SearchScreen({
           <div className="mb-4 flex items-end justify-between">
             <div>
               <p className="eyebrow mb-1.5">Results</p>
-              <h2 className="text-[24px] font-bold tracking-[-0.03em]">
+              <h2 className="text-[24px] font-semibold tracking-[-0.03em]">
                 {data.results.length + data.freeResults.length} matches for “{data.query}”
               </h2>
             </div>
@@ -147,7 +147,7 @@ export default function SearchScreen({
               <Cover track={top} size="large" className="h-[112px] w-[112px] shrink-0" />
               <div className="min-w-0 flex-1">
                 <span className="badge">Top result</span>
-                <h3 className="mt-2 truncate text-[22px] font-bold tracking-[-0.02em]">{top.title}</h3>
+                <h3 className="mt-2 truncate text-[22px] font-semibold tracking-[-0.02em]">{top.title}</h3>
                 <p className="truncate text-[12.5px] text-text-secondary">{artistName(top)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="btn btn-primary" onClick={() => play(top, data.results)}>

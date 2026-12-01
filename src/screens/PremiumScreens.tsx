@@ -78,7 +78,7 @@ export function PremiumScreen() {
             <span className="badge">
               <Sparkles size={11} /> Membership
             </span>
-            <h1 className="mt-4 text-[34px] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[44px]">
+            <h1 className="mt-4 text-[34px] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-[44px]">
               Take the music <span className="gradient-text">everywhere.</span>
             </h1>
             <p className="mt-3 max-w-[480px] text-[12.5px] leading-relaxed text-white/65">
@@ -136,7 +136,7 @@ export function PremiumScreen() {
               <h2 className="mt-4 text-[18px] font-semibold">{plan.name}</h2>
               <p className="text-[11.5px] text-text-secondary">{plan.blurb}</p>
               <p className="mt-4 flex items-end gap-1">
-                <span className="text-[32px] font-bold tracking-[-0.03em]">${price}</span>
+                <span className="text-[32px] font-semibold tracking-[-0.03em]">${price}</span>
                 <span className="pb-1 text-[11px] text-text-muted">{plan.id === "free" ? plan.period : cycle === "yearly" ? "/ mo, billed yearly" : plan.period}</span>
               </p>
               <ul className="mt-4 flex-1 space-y-2 text-[12px] text-text-secondary">

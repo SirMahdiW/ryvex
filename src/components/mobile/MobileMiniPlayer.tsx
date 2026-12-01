@@ -1,57 +1,58 @@
-import { useState } from "react";
-import { Music2, Pause, Play, SkipForward } from "lucide-react";
+import { Pause, Play, SkipForward } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { usePlayer } from "../../context/PlayerContext";
-import { artistName, formatTime, trackCover, trackDuration } from "../../types";
+import { artistName, formatTime, trackDuration } from "../../types";
+import { Cover } from "../ui";
 
+/**
+ * Compact persistent player. Tapping the artwork or the title opens the
+ * full-screen Now Playing layer; transport stays on the bar.
+ */
 export default function MobileMiniPlayer() {
   const { currentTrack, isPlaying, toggle, next, error, currentTime, duration } = usePlayer();
   const { navigate } = useNav();
-  const [brokenCover, setBrokenCover] = useState(false);
 
-  if (!currentTrack) {
-    return (
-      <div className="flex h-[60px] items-center gap-3 border-t border-border-strong bg-bg-elevated px-4">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.05]">
-          <Music2 size={16} className="text-text-muted" />
-        </span>
-        <p className="text-[11.5px] text-text-muted">Nothing playing — pick a track.</p>
-      </div>
-    );
-  }
+  if (!currentTrack) return null;
 
-  const cover = trackCover(currentTrack, "thumbnail");
   const total = duration || trackDuration(currentTrack);
   const progress = total > 0 ? Math.min(100, (currentTime / total) * 100) : 0;
 
   return (
-    <div data-region="mini-player" className="relative border-t border-border-strong bg-bg-elevated">
-      <div className="absolute left-0 top-0 h-[2px] w-full bg-white/10">
-        <div className="h-full bg-gradient-to-r from-accent to-accent-2" style={{ width: `${progress}%` }} />
+    <div className="relative border-t border-border-subtle bg-ink-2">
+      <div className="absolute left-0 right-0 top-0 h-[2px] bg-white/[0.08]" aria-hidden="true">
+        <div className="h-full bg-accent-hover transition-[width] duration-200 ease-linear" style={{ width: `${progress}%` }} />
       </div>
-      <div className="flex h-[58px] items-center gap-3 px-3">
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => navigate("nowplaying")}>
-          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-bg-elevated">
-            {cover && !brokenCover ? (
-              <img src={cover} alt="" className="h-full w-full object-cover" onError={() => setBrokenCover(true)} />
-            ) : (
-              <span className="flex h-full w-full items-center justify-center">
-                <Music2 size={16} className="text-text-muted" />
-              </span>
-            )}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[12.5px] font-semibold">{currentTrack.title}</p>
-            <p className="truncate text-[10.5px] text-text-secondary">
-              {error ? <span className="text-danger">Playback error</span> : `${artistName(currentTrack)} · ${formatTime(currentTime)} / ${formatTime(total)}`}
-            </p>
-          </div>
+
+      <div className="flex h-[62px] items-center gap-2 pl-3 pr-1">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          onClick={() => navigate("nowplaying")}
+          aria-label="Open now playing"
+        >
+          <Cover track={currentTrack} size="thumbnail" className="h-11 w-11 shrink-0" rounded="rounded-[9px]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold leading-tight">{currentTrack.title}</span>
+            <span className="mt-0.5 block truncate text-[11px] leading-tight text-text-secondary">
+              {error ? (
+                <span className="text-danger">Playback error</span>
+              ) : (
+                `${artistName(currentTrack)} · ${formatTime(currentTime)} / ${formatTime(total)}`
+              )}
+            </span>
+          </span>
         </button>
-        <button type="button" className="icon-button mobile-touch" onClick={toggle} aria-label={isPlaying ? "Pause" : "Play"}>
-          {isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
+
+        <button
+          type="button"
+          className="icon-button mobile-touch"
+          onClick={toggle}
+          aria-label={isPlaying ? "Pause" : "Play"}
+        >
+          {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
-        <button type="button" className="icon-button mobile-touch" onClick={next} aria-label="Next track">
-          <SkipForward size={18} fill="currentColor" />
+        <button type="button" className="icon-button mobile-touch mr-0.5" onClick={next} aria-label="Next track">
+          <SkipForward size={19} fill="currentColor" />
         </button>
       </div>
     </div>

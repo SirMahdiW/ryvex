@@ -22,7 +22,7 @@ import { EmptyState, ProgressBar, ScreenHeader, Toggle } from "../components/ui"
 import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
-import { formatBytes, initials, relativeTime } from "../lib/format";
+import { formatBytes, gradientFor, initials, relativeTime } from "../lib/format";
 import { APOLLO_STATION_URL, formatLongTime } from "../types";
 import type { Settings } from "../userTypes";
 
@@ -45,19 +45,16 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
 
   return (
     <div className="screen-enter space-y-7">
-      <div className="glass-panel relative overflow-hidden">
+      <div className="relative overflow-hidden rounded-[18px] border border-border-subtle bg-ink-2">
         <div
-          className="absolute inset-0 opacity-70"
-          style={{
-            background:
-              "radial-gradient(120% 140% at 12% 0%, var(--accent) 0%, transparent 55%), radial-gradient(120% 140% at 88% 10%, var(--accent-2) 0%, transparent 60%)",
-          }}
+          className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full opacity-45 blur-[80px]"
+          style={{ background: "radial-gradient(circle, var(--accent-glow), transparent 70%)" }}
+          aria-hidden="true"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-bg-base via-bg-base/55 to-transparent" />
         <div className="relative z-10 flex flex-col gap-6 p-6 sm:flex-row sm:items-end sm:p-8">
           <span
-            className="flex h-[112px] w-[112px] shrink-0 items-center justify-center rounded-full border border-white/20 text-[34px] font-bold text-white shadow-2xl"
-            style={{ background: "rgba(0,0,0,0.28)" }}
+            className="flex h-[112px] w-[112px] shrink-0 items-center justify-center rounded-full text-[34px] font-semibold text-white ring-1 ring-white/20"
+            style={{ background: gradientFor(profile.email) }}
           >
             {initials(profile.name)}
           </span>
@@ -84,7 +81,7 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
                 </button>
               </form>
             ) : (
-              <h1 className="mt-2 truncate text-[32px] font-bold tracking-[-0.04em] sm:text-[38px]">{profile.name}</h1>
+              <h1 className="mt-2 truncate text-[32px] font-semibold tracking-[-0.04em] sm:text-[38px]">{profile.name}</h1>
             )}
             <p className="text-[12.5px] text-white/65">{profile.email}</p>
             <p className="mt-1 text-[11px] text-white/45">Member since {new Date(profile.joinedAt).toLocaleDateString()}</p>
