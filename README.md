@@ -45,7 +45,7 @@ Sixteen built screens plus the routes that feed them. Every one has loading skel
 | Home | `#/home` | hero pick, quick tiles, continue listening, trending, genres, artists, listening stats |
 | Search | `#/search` | debounced live search, top result, TapSeda + free previews, recent queries, mood chips |
 | Browse | `#/browse` | live pagination, ordering select, genre filter, local filter box, trending sidebar |
-| Library | `#/library` | drag-and-drop local audio, Spotify import, playlist shelf, storage summary |
+| Library | `#/library` | drag-and-drop local audio, Spotify/SoundCloud playlist import, playlist shelf, storage summary |
 | Playlists | `#/playlists` | create empty or from queue, delete, open |
 | Playlist | `#/playlist/:id` | rename, delete, remove tracks, play all, shuffle |
 | Favorites | `#/favorites` | card grid + row list, play all, per-track remove |
@@ -85,8 +85,8 @@ These are real, not decorative:
 The web build has **no Rust backend**. `invoke()` only exists under Tauri, so all data goes through `src/lib/dataClient.ts`:
 
 - detects Tauri with `typeof window !== "undefined" && "__TAURI_INTERNALS__" in window`;
-- Tauri → `invoke("search_tracks" | "browse_tracks" | "get_categories" | "search_external" | "import_spotify_playlist" | …)`;
-- web → `fetch()` against `VITE_API_BASE` (`/api` in dev) plus `/external/search` and `/spotify/import` on the same proxy;
+- Tauri → `invoke("search_tracks" | "browse_tracks" | "get_categories" | "search_external" | "import_spotify_playlist" | "import_soundcloud_playlist" | …)`;
+- web → `fetch()` against `VITE_API_BASE` (`/api` in dev) plus `/external/search`, `/spotify/import` and `/soundcloud/import` on the same proxy;
 - returns one unified `Track[]` shape and throws a typed `DataError` on failure.
 
 No component imports `invoke()` or `fetch()` directly. Audio uses `<audio src={streamUrl}>`: TapSeda rows resolve `/play/`, while free-API and local-file rows carry a direct `stream_url`.
@@ -97,15 +97,16 @@ Endpoints and field names live in `src-tauri/src/models.rs` and `src/types.ts` o
 
 - **Full TapSeda catalogue:** paginate `/api/music/tracks/?page=&page_size=50&ordering=`, Browse all, category and artist filters, and local sorting (most played/newest/most liked/title).
 - **Free APIs:** Deezer and iTunes are searched keylessly on every search. They return 30-second previews, marked `30s` in the UI; TapSeda remains the full-length source. If either provider is blocked, TapSeda results still render.
-- **Spotify import:** paste a public playlist URL or 22-character ID. The keyless embed page supplies titles; each title is fuzzy-matched to TapSeda. Unmatched rows are listed, never silently dropped. Private playlists are not readable without a Spotify login/Client ID.
-- **Local music:** the Library section picks audio files from disk and plays them through `URL.createObjectURL`. No Tauri filesystem plugin is needed. Blob URLs die on reload; only TapSeda-backed playlists are persisted in `localStorage`.
-- **Playlists:** save the current queue or a Spotify import with a name, reopen it from the sidebar/Library, and delete it.
+- **Playlist import (Spotify and SoundCloud):** paste a public playlist URL or 22-character Spotify ID. Spotify titles come from the keyless embed page (`__NEXT_DATA__`); SoundCloud sets are read from `window.__sc_hydration`. Every row is first matched to the TapSeda catalogue, then, when the catalogue has no confident match, acquired from Deezer/iTunes as a 30s preview and added in playlist order. Rows neither catalogue nor providers can confirm are listed as unmatched — a different recording is never substituted. Private playlists are not readable without a provider login.
+- **Local music:** the Library section picks audio files from disk and plays them through `URL.createObjectURL`. No Tauri filesystem plugin is needed. Blob URLs die on reload; TapSeda-backed playlists and imported preview tracks (direct `https://` streams) are persisted in `localStorage`.
+- **Playlists:** save the current queue or a Spotify/SoundCloud import with a name, reopen it from the sidebar/Library, and delete it.
 
 ## Checked in this pass
 
-- `cargo test`: 6 passed, including live search, playable stream, free previews, Spotify IDs and fuzzy matching.
-- `tsc --noEmit`: clean; `vite build`: built successfully.
-- Local proxy smoke: `/healthz` → `200`; `search=khodafez` → `count: 14`; `/external/search` → 20 preview tracks from Deezer/iTunes; `/spotify/import?limit=2` on an English chart playlist returned 50 refs and reported both as unmatched, which is the expected graceful fallback until a matching TapSeda title exists.
+- `cargo test --lib`: 9 passed, including live search, playable stream, free previews, Spotify IDs, SoundCloud hydration parsing and the match gate that rejects karaoke/derivative uploads.
+- `npm test` in `server/`: 9 passed — hydration fixtures plus the scoring rules.
+- `tsc --noEmit`: clean; `vite build`: built successfully; `npm run test:e2e`: real audio through the Vite proxy.
+- Live import: `Today’s Top Hits` (50 rows) → 44 tracks, 39 playable previews, 0 duplicate ids, ~51s; the 6 unmatched rows were verified absent from both Deezer and iTunes instead of being substituted.
 
 ## Verified API facts
 

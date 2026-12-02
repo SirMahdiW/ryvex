@@ -124,9 +124,9 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-accent-hover">
             <Link2 size={21} />
           </span>
-          <h3 className="mt-4 text-[16px] font-semibold">Import a Spotify playlist</h3>
+          <h3 className="mt-4 text-[16px] font-semibold">Import a playlist</h3>
           <p className="mt-1 text-[12.5px] leading-relaxed text-text-secondary">
-            Public playlist links are matched against the TapSeda catalogue. Unmatched rows are listed, never invented.
+            Public Spotify or SoundCloud playlist links are matched against the catalogue. Unmatched rows are listed, never invented.
           </p>
           <form
             className="mt-4 flex gap-2"
@@ -139,8 +139,8 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
               className="search-pill h-9 min-w-0 flex-1 px-3 text-[12px]"
               value={data.importing.url}
               onChange={(event) => data.setImportUrl(event.target.value)}
-              placeholder="open.spotify.com/playlist/..."
-              aria-label="Spotify playlist URL"
+              placeholder="Spotify or SoundCloud playlist link"
+              aria-label="Playlist URL"
             />
             <button type="submit" className="btn btn-primary h-9 px-3" disabled={data.importing.loading}>
               {data.importing.loading ? <Loader2 size={14} className="animate-spin" /> : "Import"}
@@ -158,6 +158,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
               <p>
                 <span className="text-text-primary">{data.importing.result.name}</span> — matched{" "}
                 {data.importing.result.tracks.length} of {data.importing.result.total}.
+                {data.importing.result.source ? ` From ${data.importing.result.source}.` : ""}
               </p>
               {data.importing.result.tracks.length === 0 ? (
                 <p className="mt-1 text-[11.5px] text-warning">

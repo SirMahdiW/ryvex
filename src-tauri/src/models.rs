@@ -183,8 +183,11 @@ pub struct PlaylistImport {
     pub name: String,
     pub source_url: String,
     pub tracks: Vec<Track>,
+    #[serde(default)]
     pub unmatched: Vec<SpotifyRef>,
     pub total: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

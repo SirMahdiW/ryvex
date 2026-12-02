@@ -11,7 +11,7 @@ import {
   getCategoryArtists,
   getHotTracks,
   getTrendingArtists,
-  importSpotifyPlaylist,
+  importPlaylist,
   searchAll,
 } from "./lib/dataClient";
 import type {
@@ -43,8 +43,12 @@ function persistPlaylists(playlists: Playlist[]): void {
     ...playlist,
     // Blob URLs die with the page; only rows that can be refetched survive a reload.
     tracks: playlist.tracks
-      .filter((track) => track.source === "tapseda")
-      .map((track) => ({ ...track, stream_url: null })),
+      .filter(
+        (track) =>
+          track.source === "tapseda" ||
+          (typeof track.stream_url === "string" && track.stream_url.startsWith("https://")),
+      )
+      .map((track) => ({ ...track, stream_url: track.source === "tapseda" ? null : track.stream_url })),
   }));
   try {
     window.localStorage.setItem(PLAYLIST_KEY, JSON.stringify(portable));
@@ -331,11 +335,12 @@ export default function App() {
   const runImport = useCallback(() => {
     const url = importing.url.trim();
     if (!url) {
-      setImporting((current) => ({ ...current, error: "Paste a Spotify playlist link first." }));
+      setImporting((current) => ({ ...current, error: "Paste a playlist link first." }));
       return;
     }
+    const provider = url.toLowerCase().includes("soundcloud") ? "soundcloud" : "spotify";
     setImporting({ loading: true, url, result: null, error: null });
-    void importSpotifyPlaylist(url, 50)
+    void importPlaylist(url, provider, null)
       .then((result) => {
         setImporting({ loading: false, url, result, error: null });
         if (result.tracks.length > 0) savePlaylist(result.name, result.tracks);
@@ -345,7 +350,7 @@ export default function App() {
           loading: false,
           url,
           result: null,
-          error: cause instanceof Error ? cause.message : "Spotify import failed.",
+          error: cause instanceof Error ? cause.message : "Playlist import failed.",
         });
       });
   }, [importing.url, savePlaylist]);

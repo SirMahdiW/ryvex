@@ -612,22 +612,70 @@ impl AppState {
         Ok((decode_entities(&name), refs))
     }
 
+    /// Keyless read of a public SoundCloud set. The page ships
+    /// `window.__sc_hydration`, whose `playlist` entry carries every track; the
+    /// oEmbed endpoint only names the set, so it cannot drive a real import.
+    pub async fn soundcloud_playlist_refs(&self, input: &str) -> Result<(String, Vec<SpotifyRef>), DataError> {
+        let trimmed = input.trim();
+        let candidate = trimmed.split('?').next().unwrap_or(trimmed).trim_end_matches('/');
+        let base = if candidate.starts_with("http://") || candidate.starts_with("https://") {
+            Url::parse(candidate)
+                .map_err(|_| DataError::Parse("Invalid SoundCloud URL.".to_string()))?
+                .as_str()
+                .to_string()
+        } else {
+            format!("https://soundcloud.com/{}", candidate.trim_start_matches('/'))
+        };
+        let html = self.get_external_text(&base, "https://soundcloud.com/").await?;
+        let parsed = json_array_after(&html, "window.__sc_hydration")
+            .and_then(|value| soundcloud_refs_from_hydration(&value));
+        match parsed {
+            Some(result) => Ok(result),
+            None => Err(DataError::Parse(
+                "SoundCloud did not expose this set's track list. It may be private or region-locked."
+                    .to_string(),
+            )),
+        }
+    }
+
     /// Import a public Spotify playlist by matching each title against
     /// TapSeda. Unmatched rows are returned separately, never dropped silently.
+    /// The full playlist is imported; `limit` only caps the examined rows.
     pub async fn import_spotify_playlist(
         &self,
         url: &str,
-        limit: usize,
+        limit: Option<usize>,
     ) -> Result<PlaylistImport, DataError> {
-        let (name, refs) = self.spotify_playlist_refs(url).await?;
+        self.import_playlist(url, limit, true).await
+    }
+
+    /// Same pipeline for a public SoundCloud playlist. Both providers share one
+    /// resolution strategy so imported playlists behave identically.
+    pub async fn import_soundcloud_playlist(
+        &self,
+        url: &str,
+        limit: Option<usize>,
+    ) -> Result<PlaylistImport, DataError> {
+        self.import_playlist(url, limit, false).await
+    }
+
+    async fn import_playlist(
+        &self,
+        url: &str,
+        limit: Option<usize>,
+        from_spotify: bool,
+    ) -> Result<PlaylistImport, DataError> {
+        let (name, refs) = if from_spotify {
+            self.spotify_playlist_refs(url).await?
+        } else {
+            self.soundcloud_playlist_refs(url).await?
+        };
         let total = refs.len();
+        let effective = limit.map(|value| value.min(total)).unwrap_or(total);
         let mut tracks = Vec::new();
         let mut unmatched = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for reference in refs.into_iter().take(limit.max(1)) {
-            // "Title Artist" first, then the bare title: a Latin artist name is
-            // often spelled differently in the catalogue and would hide the
-            // right song from the combined query.
+        for reference in refs.into_iter().take(effective.max(1)) {
             let artists = split_artists(&reference.artist);
             let combined = match artists.first() {
                 Some(artist) => format!("{} {}", reference.title, artist),
@@ -652,8 +700,6 @@ impl AppState {
                         }
                         Err(DataError::Bot(429, _)) | Err(DataError::Bot(503, _))
                         | Err(DataError::Status(429, _)) | Err(DataError::Status(503, _)) => {
-                            // TapSeda throttles bursts: wait and retry instead of
-                            // silently reporting the row as unmatched.
                             sleep(Duration::from_millis(1200 * (attempt + 2))).await;
                         }
                         Err(_) => break,
@@ -683,7 +729,14 @@ impl AppState {
             match best {
                 Some((_, track)) if seen.insert(track.id) => tracks.push(track),
                 Some(_) => {}
-                None => unmatched.push(reference),
+                None => {
+                    let acquired = self.acquire_external_track(&reference).await;
+                    match acquired {
+                        Some(track) if seen.insert(track.id) => tracks.push(track),
+                        Some(_) => {}
+                        None => unmatched.push(reference),
+                    }
+                }
             }
         }
         Ok(PlaylistImport {
@@ -692,7 +745,109 @@ impl AppState {
             tracks,
             unmatched,
             total,
+            source: if from_spotify { Some("spotify".to_string()) } else { Some("soundcloud".to_string()) },
         })
+    }
+
+    /// Fallback acquisition for playlist rows missing from the TapSeda
+    /// catalogue: confident matches against the legal public preview APIs
+    /// (Deezer, iTunes). Anything weaker is reported unmatched instead of
+    /// swapping in an unrelated song.
+    async fn acquire_external_track(&self, reference: &SpotifyRef) -> Option<Track> {
+        let artists = split_artists(&reference.artist);
+        let combined = match artists.first() {
+            Some(artist) => format!("{} {}", reference.title, artist),
+            None => reference.title.clone(),
+        };
+        let mut queries = vec![combined.trim().to_string()];
+        let bare = reference.title.trim().to_string();
+        if !bare.is_empty() && !queries.contains(&bare) {
+            queries.push(bare);
+        }
+        let mut results: Vec<(f64, Track)> = Vec::new();
+        for query in queries.iter() {
+            if query.is_empty() {
+                continue;
+            }
+            let deezer_url = format!("https://api.deezer.com/search?q={}&limit=5", urlencoding(query));
+            if let Ok(body) = self.get_json_url(&deezer_url, "https://www.deezer.com/").await {
+                if let Some(items) = body.get("data").and_then(Value::as_array) {
+                    for item in items {
+                        let preview = item.get("preview").and_then(Value::as_str).unwrap_or("");
+                        if preview.is_empty() || !preview.starts_with("https://") {
+                            continue;
+                        }
+                        let title = json_string(item, "title");
+                        let artist_name = item
+                            .get("artist")
+                            .and_then(|artist| artist.get("name"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("Unknown artist");
+                        let duration = item.get("duration").and_then(Value::as_i64).unwrap_or(0);
+                        let external_id = item
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&item.get("title").and_then(Value::as_str).unwrap_or("unknown"))
+                            .to_string();
+                        let cover = item.get("album").and_then(|album| album.get("cover_medium")).and_then(Value::as_str);
+                        let link = item.get("link").and_then(Value::as_str);
+                        let track = provider_track("deezer", &external_id, &title, artist_name, duration, preview, link, cover);
+                        let score = match_score(reference, &track);
+                        if score > 0.0 {
+                            results.push((score, track));
+                        }
+                    }
+                }
+            }
+            let itunes_url = format!("https://itunes.apple.com/search?term={}&limit=5&entity=song", urlencoding(query));
+            if let Ok(body) = self.get_json_url(&itunes_url, "https://music.apple.com/").await {
+                if let Some(items) = body.get("results").and_then(Value::as_array) {
+                    for item in items {
+                        let preview = item.get("previewUrl").and_then(Value::as_str).unwrap_or("");
+                        if preview.is_empty() || !preview.starts_with("https://") {
+                            continue;
+                        }
+                        let title = json_string(item, "trackName");
+                        let artist_name = json_string(item, "artistName");
+                        let duration_ms = item.get("trackTimeMs").and_then(Value::as_i64).unwrap_or(0);
+                        let external_id = item
+                            .get("trackId")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&format!("{}-{}", json_string(item, "trackName"), json_string(item, "artistName")))
+                            .to_string();
+                        let cover = item.get("artworkUrl100").and_then(Value::as_str);
+                        let track = provider_track(
+                            "itunes",
+                            &external_id,
+                            &title,
+                            &artist_name,
+                            duration_ms / 1000,
+                            preview,
+                            item.get("trackViewUrl").and_then(Value::as_str),
+                            cover,
+                        );
+                        let score = match_score(reference, &track);
+                        if score > 0.0 {
+                            results.push((score, track));
+                        }
+                    }
+                }
+            }
+            if !results.is_empty() {
+                break;
+            }
+        }
+        let mut best: Option<(f64, Track)> = None;
+        for (score, track) in results {
+            if score < MATCH_THRESHOLD {
+                continue;
+            }
+            let better = best.as_ref().map(|(current, _)| score > *current).unwrap_or(true);
+            if better {
+                best = Some((score, track));
+            }
+        }
+        best.map(|(_, track)| track)
     }
 }
 
@@ -702,6 +857,100 @@ fn json_string(value: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string()
+}
+
+/// Extract the first balanced JSON array that follows `marker`. Pages embed
+/// their state as `marker = [...]`; scanning brackets survives the inline
+/// scripts and quoted brackets that a regex would trip over.
+fn json_array_after(text: &str, marker: &str) -> Option<Value> {
+    let start = text.find(marker)? + marker.len();
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut begin = None;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, byte) in bytes.iter().enumerate().skip(start) {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if *byte == b'\\' {
+                escaped = true;
+            } else if *byte == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'[' => {
+                if begin.is_none() {
+                    begin = Some(index);
+                }
+                depth += 1;
+            }
+            b']' => {
+                if depth == 0 {
+                    continue;
+                }
+                depth -= 1;
+                if depth == 0 {
+                    let from = begin?;
+                    return serde_json::from_str(&text[from..=index]).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Pick the SoundCloud set (or single track) out of the hydration array and
+/// flatten it into importer references, keeping the set's order.
+fn soundcloud_refs_from_hydration(value: &Value) -> Option<(String, Vec<SpotifyRef>)> {
+    let entries = value.as_array()?;
+    let pick = |kind: &str| {
+        entries.iter().find(|entry| {
+            entry.get("hydratable").and_then(Value::as_str) == Some(kind)
+                && entry.get("data").map(|data| data.is_object()).unwrap_or(false)
+        })
+    };
+    let entity = pick("playlist").or_else(|| pick("sound"))?;
+    let data = entity.get("data")?;
+    let rows: Vec<&Value> = match data.get("tracks").and_then(Value::as_array) {
+        Some(tracks) => tracks.iter().collect(),
+        None => vec![data],
+    };
+    let set_owner = data
+        .get("user")
+        .and_then(|user| user.get("username"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let mut refs = Vec::new();
+    for row in rows {
+        let title = json_string(row, "title");
+        if title.trim().is_empty() {
+            continue;
+        }
+        let artist = row
+            .get("user")
+            .and_then(|user| user.get("username"))
+            .and_then(Value::as_str)
+            .unwrap_or(set_owner);
+        refs.push(SpotifyRef {
+            title: title.trim().to_string(),
+            artist: artist.to_string(),
+            duration_ms: row.get("duration").and_then(Value::as_i64),
+        });
+    }
+    let name = data
+        .get("title")
+        .or_else(|| data.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Imported playlist")
+        .to_string();
+    Some((name, refs))
 }
 
 fn urlencoding(value: &str) -> String {
@@ -887,6 +1136,16 @@ fn behind_artist_match(wanted: &str, got: &str) -> bool {
 }
 
 fn match_score(reference: &SpotifyRef, track: &Track) -> f64 {
+    // Karaoke, cover and "originally performed by" uploads reuse the exact
+    // title but are not the requested recording. Their markers sit inside
+    // brackets, which normalization removes, so inspect the raw title.
+    let raw_title = track.title.to_lowercase();
+    if ["karaoke", "instrumental", "originally performed", "backing business"]
+        .iter()
+        .any(|marker| raw_title.contains(marker))
+    {
+        return 0.0;
+    }
     let wanted_title = normalize_text(&reference.title);
     let got_title = normalize_text(&track.title);
     if wanted_title.is_empty() || got_title.is_empty() {
@@ -945,6 +1204,11 @@ fn match_score(reference: &SpotifyRef, track: &Track) -> f64 {
     // A shared title alone is not evidence: "Babydoll" exists by more than one
     // artist. Without artist corroboration only an exact title with a matching
     // runtime counts, so the importer never swaps in a different song.
+    // A shared artist with a merely similar title ("STORM II" vs "ARAE II") is
+    // also a different song: only an exact or contained title passes.
+    if title_score < 0.8 {
+        return 0.0;
+    }
     let runtime_confirms = duration_delta.map(|delta| delta <= 3.0).unwrap_or(false);
     if artist_score == 0.0 && !(title_score == 1.0 && runtime_confirms) {
         return 0.0;
@@ -1066,5 +1330,66 @@ mod tests {
         );
         assert!(match_score(&wanted, &good) >= 0.95);
         assert!(match_score(&wanted, &wrong) < 0.55);
+    }
+
+    #[test]
+    fn soundcloud_hydration_yields_every_track_in_order() {
+        let page = r#"<html><head><script>window.__sc_hydration = [{"hydratable":"playlist","data":{"title":"Late night drive","user":{"username":"owner"},"tracks":[{"title":"Nightcall","user":{"username":"Kavinsky"},"duration":258000},{"title":"Midnight City","user":{"username":"M83"},"duration":244000}]}}];</script></head></html>"#;
+        let value = json_array_after(page, "window.__sc_hydration").expect("hydration array");
+        let (name, refs) = soundcloud_refs_from_hydration(&value).expect("playlist");
+        assert_eq!(name, "Late night drive");
+        let rows: Vec<(String, String, Option<i64>)> = refs
+            .into_iter()
+            .map(|reference| (reference.title, reference.artist, reference.duration_ms))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("Nightcall".to_string(), "Kavinsky".to_string(), Some(258_000)),
+                ("Midnight City".to_string(), "M83".to_string(), Some(244_000)),
+            ]
+        );
+    }
+
+    #[test]
+    fn soundcloud_hydration_handles_a_single_track() {
+        let page = r#"<script>window.__sc_hydration = [{"hydratable":"sound","data":{"title":"Solo","user":{"username":"Artist"},"duration":195000}}];</script>"#;
+        let value = json_array_after(page, "window.__sc_hydration").expect("hydration array");
+        let (_, refs) = soundcloud_refs_from_hydration(&value).expect("track");
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].title, "Solo");
+        assert_eq!(refs[0].artist, "Artist");
+        assert_eq!(refs[0].duration_ms, Some(195_000));
+    }
+
+    #[test]
+    fn derivative_uploads_and_similar_titles_never_replace_the_song() {
+        let wanted = SpotifyRef {
+            title: "STORM II".to_string(),
+            artist: "GENER8ION".to_string(),
+            duration_ms: Some(173_000),
+        };
+        let other_song = provider_track(
+            "itunes",
+            "1",
+            "ARAE II",
+            "GENER8ION",
+            173,
+            "",
+            None,
+            None,
+        );
+        let karaoke = provider_track(
+            "itunes",
+            "2",
+            "STORM II (Karaoke Version Originally Performed by GENER8ION)",
+            "Backing Business",
+            173,
+            "",
+            None,
+            None,
+        );
+        assert_eq!(match_score(&wanted, &other_song), 0.0);
+        assert_eq!(match_score(&wanted, &karaoke), 0.0);
     }
 }

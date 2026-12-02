@@ -106,6 +106,7 @@ export interface PlaylistImport {
   tracks: Track[];
   unmatched: SpotifyRef[];
   total: number;
+  source?: string;
 }
 
 export interface Playlist {

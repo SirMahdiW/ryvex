@@ -151,7 +151,19 @@ pub async fn import_spotify_playlist(
     state: State<'_, AppState>,
 ) -> Result<PlaylistImport, String> {
     state
-        .import_spotify_playlist(&url, limit.unwrap_or(50))
+        .import_spotify_playlist(&url, limit)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn import_soundcloud_playlist(
+    url: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<PlaylistImport, String> {
+    state
+        .import_soundcloud_playlist(&url, limit)
         .await
         .map_err(|error| error.to_string())
 }

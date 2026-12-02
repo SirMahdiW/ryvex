@@ -276,13 +276,25 @@ export async function searchAll(query: string): Promise<{ tapseda: Track[]; free
   return { tapseda, free };
 }
 
-export async function importSpotifyPlaylist(
+export type ImportProvider = "spotify" | "soundcloud";
+
+/**
+ * Import a public playlist from Spotify or SoundCloud. The transport is
+ * provider-agnostic; matching and acquisition live in the backend.
+ */
+export async function importPlaylist(
   url: string,
-  limit = 50,
+  provider: ImportProvider,
+  limit?: number | null,
 ): Promise<PlaylistImport> {
+  const requestUrl = url.trim();
+  if (!requestUrl) throw new Error("A playlist URL is required.");
   if (isTauriRuntime()) {
-    return await invokeTauri<PlaylistImport>("import_spotify_playlist", { url, limit });
+    const command = provider === "soundcloud" ? "import_soundcloud_playlist" : "import_spotify_playlist";
+    return await invokeTauri<PlaylistImport>(command, { url: requestUrl, limit: limit ?? null });
   }
-  const params = new URLSearchParams({ url, limit: String(limit) });
-  return await webFetch<PlaylistImport>(`/spotify/import?${params.toString()}`, serviceBase());
+  const params = new URLSearchParams({ url: requestUrl });
+  if (limit) params.set("limit", String(limit));
+  const path = provider === "soundcloud" ? "/soundcloud/import" : "/spotify/import";
+  return await webFetch<PlaylistImport>(`${path}?${params.toString()}`, serviceBase());
 }

@@ -71,15 +71,17 @@ async function upstreamRequest(path, extraHeaders = {}) {
 
 /** Cached JSON read used by Spotify import, with the same 1 req/s pacing. */
 /**
- * Playlist matching fires one search per Spotify row. Pacing those at the
- * proxy's one-per-second crawl rate turns a 50-track import into a two-minute
- * wait, so import uses a small in-flight budget with a short gap instead:
- * TapSeda answers bursts of ten parallel searches without throttling.
+ * Playlist matching fires one search per Spotify row. TapSeda throttles bursts,
+ * so import keeps a small in-flight budget with a conservative gap and backs
+ * off globally the moment it sees a 429. A wrong-but-fast import is worse than
+ * a slower one that returns every row.
  */
-const IMPORT_SEARCH_GAP_MS = 150;
-const IMPORT_SEARCH_LANES = 4;
+const IMPORT_SEARCH_GAP_MS = 400;
+const IMPORT_SEARCH_LANES = 2;
+const MATCH_THRESHOLD = 0.55;
 let importCursor = 0;
 let importLanes = [];
+let importPenaltyUntil = 0;
 
 async function importJson(path) {
   const key = `GET ${path}`;
@@ -89,14 +91,15 @@ async function importJson(path) {
   importCursor += 1;
   const previous = importLanes[lane] || Promise.resolve(0);
   const run = previous.then(async (lastAt) => {
-    const wait = lastAt + IMPORT_SEARCH_GAP_MS - Date.now();
+    const wait = Math.max(lastAt + IMPORT_SEARCH_GAP_MS, importPenaltyUntil) - Date.now();
     if (wait > 0) await delay(wait);
     const startedAt = Date.now();
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       const response = await upstreamRequest(path);
       if (response.status === 429 || response.status === 503) {
         // TapSeda throttles bursts; back off instead of dropping the row, so a
         // fast import never silently reports songs as unmatched.
+        importPenaltyUntil = Date.now() + 1500;
         await delay(1200 * (attempt + 2));
         continue;
       }
@@ -311,6 +314,67 @@ async function externalJson(url, referer) {
   return await response.json();
 }
 
+/**
+ * Playlist acquisition asks Deezer and iTunes for every row TapSeda could not
+ * place. Deezer enforces ~50 requests per 5 seconds and answers 429 when a
+ * burst crosses that line, so these calls share one conservative queue with
+ * retry/backoff and a short cache instead of borrowing the crawler's budget or
+ * firing three lanes at once.
+ */
+const PROVIDER_GAP_MS = 320;
+const providerCache = new Map();
+let providerChain = Promise.resolve();
+let providerNextAt = 0;
+let deezerFailures = 0;
+let deezerCooldownUntil = 0;
+
+function providerJson(url, referer) {
+  const hit = providerCache.get(url);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return Promise.resolve(hit.body);
+  const run = providerChain.then(async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const wait = providerNextAt - Date.now();
+      if (wait > 0) await delay(wait);
+      providerNextAt = Date.now() + PROVIDER_GAP_MS;
+      let response;
+      try {
+        response = await fetchWithTimeout(url, {
+          method: "GET",
+          headers: { "User-Agent": userAgent, Accept: "application/json", Referer: referer },
+        });
+      } catch {
+        await delay(900 * (attempt + 1));
+        continue;
+      }
+      if (response.status === 429 || response.status === 403 || response.status === 503) {
+        await delay(1600 * (attempt + 1));
+        continue;
+      }
+      if (!response.ok) throw new Error(`Free provider returned HTTP ${response.status}.`);
+      const body = await response.json();
+      if (body && body.error && /quota|limit/i.test(String(body.error.message || body.error.type || ""))) {
+        await delay(1600 * (attempt + 1));
+        continue;
+      }
+      providerCache.set(url, { body, at: Date.now() });
+      return body;
+    }
+    throw new Error("The preview providers are rate-limiting this import. Try again in a minute.");
+  });
+  providerChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function providerQuery(value) {
+  return String(value || "")
+    .replace(/["'$]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 app.get("/external/search", async (req, res) => {
   const term = String(req.query.q || "").trim();
   if (!term) return jsonError(res, 400, "A search term is required.");
@@ -487,6 +551,11 @@ function matchScore(reference, track) {
   const wantedTitle = normalizeText(reference.title);
   const gotTitle = normalizeText(track.title);
   if (!wantedTitle || !gotTitle) return 0;
+  // Karaoke, cover and "originally performed by" uploads share the exact title
+  // but are not the recording the playlist asked for. Their markers live in
+  // brackets, which normalization strips, so inspect the raw title.
+  const rawTitle = String(track.title || "").toLowerCase();
+  if (/(^|\s|\W)(karaoke|instrumental|originally performed|backing business)(\W|$)/.test(rawTitle)) return 0;
   let titleScore;
   if (gotTitle === wantedTitle) titleScore = 1;
   else if (gotTitle.includes(wantedTitle) || wantedTitle.includes(gotTitle)) titleScore = 0.85;
@@ -524,96 +593,291 @@ function matchScore(reference, track) {
   // A shared title alone is not evidence: "Babydoll" exists by more than one
   // artist. Without artist corroboration only an exact title with a matching
   // runtime counts, so the importer never swaps in a different song.
+  // Likewise, a shared artist with a merely similar title ("STORM II" vs
+  // "ARAE II") is a different song: only an exact or contained title passes.
+  if (titleScore < 0.8) return 0;
   if (artistScore === 0 && !(titleScore === 1 && durationDelta != null && durationDelta <= 3)) {
     return 0;
   }
   return 0.55 * titleScore + 0.30 * artistScore + 0.15 * durationScore;
 }
 
+const trackLookupCache = new Map();
+
+async function lookupTrack(query) {
+  const key = query.toLowerCase();
+  if (trackLookupCache.has(key)) return trackLookupCache.get(key);
+  const params = new URLSearchParams({ page: "1", page_size: "50", search: query });
+  const body = await importJson(`/api/music/tracks/?${params.toString()}`);
+  const candidates = Array.isArray(body.results) ? body.results.map(tapSedaTrack) : [];
+  trackLookupCache.set(key, candidates);
+  return candidates;
+}
+
+async function resolveImportedTrack(reference) {
+  const artists = splitArtists(reference.artist);
+  const combined = [reference.title, artists[0] || ""].join(" ").trim();
+  const queries = [combined];
+  const bare = String(reference.title || "").trim();
+  if (bare && !queries.includes(bare)) queries.push(bare);
+  for (const query of queries) {
+    if (!query) continue;
+    let candidates;
+    try {
+      candidates = await lookupTrack(query);
+    } catch (error) {
+      if (process.env.IMPORT_DEBUG) {
+        console.log(`search failed for "${query}": ${error instanceof Error ? error.message : error}`);
+      }
+      continue;
+    }
+    let best = null;
+    for (const track of candidates) {
+      const score = matchScore(reference, track);
+      if (score < 0.55) continue;
+      if (!best || score > best.score) best = { score, track };
+    }
+    if (best) {
+      if (process.env.IMPORT_DEBUG) {
+        console.log(`match ${reference.title} / ${reference.artist} -> ${best.track.title} / ${best.track.artist.name} (${best.score.toFixed(3)})`);
+      }
+      return best.track;
+    }
+  }
+  return null;
+}
+
+async function acquireImportedTrack(reference) {
+  const artists = splitArtists(reference.artist);
+  const combined = [reference.title, artists[0] || ""].join(" ").trim();
+  const queries = [];
+  if (combined) queries.push(combined);
+  const bare = String(reference.title || "").trim();
+  if (bare && !queries.includes(bare)) queries.push(bare);
+
+  for (const query of queries) {
+    const cleaned = providerQuery(query);
+    if (!cleaned) continue;
+    // iTunes answers more playlist rows than Deezer in practice; ask it first,
+    // keep Deezer as a second opinion, and stop calling a provider that keeps
+    // failing instead of paying its retry cost on every row.
+    const providers = [
+      () =>
+        providerJson(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(cleaned)}&limit=8&entity=song`,
+          "https://music.apple.com/",
+        ).then(itunesTracks),
+    ];
+    if (Date.now() >= deezerCooldownUntil) {
+      providers.push(async () => {
+        try {
+          const tracks = await providerJson(
+            `https://api.deezer.com/search?q=${encodeURIComponent(cleaned)}&limit=8`,
+            "https://www.deezer.com/",
+          ).then(deezerTracks);
+          deezerFailures = 0;
+          return tracks;
+        } catch (error) {
+          deezerFailures += 1;
+          if (deezerFailures >= 2) deezerCooldownUntil = Date.now() + 10 * 60 * 1000;
+          throw error;
+        }
+      });
+    }
+    let best = null;
+    for (const provider of providers) {
+      let candidates = [];
+      try {
+        candidates = await provider();
+      } catch (error) {
+        if (process.env.IMPORT_DEBUG) {
+          console.log(`provider failed for "${cleaned}": ${error instanceof Error ? error.message : error}`);
+        }
+        candidates = [];
+      }
+      for (const track of candidates) {
+        const score = matchScore(reference, track);
+        if (score < MATCH_THRESHOLD) continue;
+        if (!best || score > best.score) best = { score, track };
+      }
+      if (best) break;
+    }
+    if (best) {
+      if (process.env.IMPORT_DEBUG) {
+        console.log(`external lookup ${reference.title} / ${reference.artist} -> ${best.track.title} / ${best.track.artist.name} (${best.score.toFixed(3)})`);
+      }
+      return best.track;
+    }
+  }
+  if (process.env.IMPORT_DEBUG) {
+    console.log(`external lookup ${reference.title} / ${reference.artist} -> no match`);
+  }
+  return null;
+}
+
+async function importPlaylist({ name, refs, limit }) {
+  const all = refs;
+  const list = limit > 0 ? all.slice(0, limit) : all;
+  const matches = new Array(list.length).fill(null);
+  let searchCursor = 0;
+  const lanes = Array.from(
+    { length: Math.min(IMPORT_SEARCH_LANES, Math.max(1, list.length)) },
+    async () => {
+      for (;;) {
+        const index = searchCursor;
+        searchCursor += 1;
+        if (index >= list.length) return;
+        try {
+          matches[index] = await resolveImportedTrack(list[index]);
+        } catch {
+          matches[index] = null;
+        }
+      }
+    },
+  );
+  await Promise.all(lanes);
+  // Rows the catalogue could not place go to the preview providers in the same
+  // small-lane pattern, so a long import waits for the slowest lane, not for
+  // every row in turn.
+  const acquired = new Array(list.length).fill(null);
+  let acquireIndex = 0;
+  const acquireTasks = Array.from(
+    { length: Math.min(3, Math.max(1, list.length)) },
+    async () => {
+      for (;;) {
+        const index = acquireIndex;
+        acquireIndex += 1;
+        if (index >= list.length) return;
+        if (matches[index]) continue;
+        try {
+          acquired[index] = await acquireImportedTrack(list[index]);
+        } catch {
+          acquired[index] = null;
+        }
+      }
+    },
+  );
+  await Promise.all(acquireTasks);
+  const tracks = [];
+  const unmatched = [];
+  const seen = new Set();
+  for (let index = 0; index < list.length; index += 1) {
+    const track = matches[index] || acquired[index];
+    if (track && !seen.has(track.id)) {
+      seen.add(track.id);
+      tracks.push(track);
+    } else if (!track) {
+      unmatched.push(list[index]);
+    }
+  }
+  return { name, tracks, unmatched, total: all.length };
+}
+
+/**
+ * SoundCloud sets are server-rendered with `window.__sc_hydration`, a JSON array
+ * whose `playlist` entry carries every track. oEmbed alone only names the set,
+ * so parsing hydration is what makes a real import possible without an API key.
+ */
+function parseSoundcloudPage(page) {
+  const script = page.match(
+    /<script[^>]*>\s*window\.__sc_hydration\s*=\s*(\[[\s\S]*?\]);?\s*<\/script>/i,
+  );
+  if (!script) return null;
+  let hydration;
+  try {
+    hydration = JSON.parse(script[1]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(hydration)) return null;
+  const pick = (kind) =>
+    hydration.find((entry) => entry && entry.hydratable === kind && entry.data);
+  const entity = pick("playlist") || pick("sound");
+  if (!entity) return null;
+  const data = entity.data;
+  const rows = Array.isArray(data.tracks) ? data.tracks : [data];
+  const refs = [];
+  for (const item of rows) {
+    if (!item || typeof item !== "object") continue;
+    const title = String(item.title || "").trim();
+    if (!title) continue;
+    const user =
+      item.user && item.user.username
+        ? item.user.username
+        : data.user && data.user.username
+          ? data.user.username
+          : "";
+    refs.push({
+      title,
+      artist: String(user || ""),
+      duration_ms: typeof item.duration === "number" ? item.duration : null,
+    });
+  }
+  const name = String(data.title || data.name || "").trim() || "Imported playlist";
+  return { name, refs };
+}
+
+async function soundcloudPlaylistRefs(input) {
+  const trimmed = String(input || "").trim();
+  const candidate = trimmed.split("?")[0].replace(/\/+$/, "");
+  const url = /^https?:\/\//i.test(candidate)
+    ? candidate
+    : `https://soundcloud.com${candidate.startsWith("/") ? candidate : `/${candidate}`}`;
+  let response;
+  try {
+    response = await enqueue(() =>
+      fetchWithTimeout(url, {
+        method: "GET",
+        headers: {
+          "User-Agent": userAgent,
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "en-US,en;q=0.9",
+          Referer: "https://soundcloud.com/",
+        },
+      }),
+    );
+  } catch {
+    throw new Error("SoundCloud could not be reached from this network. Try again, or import a Spotify link.");
+  }
+  if (!response.ok) throw new Error(`SoundCloud returned HTTP ${response.status}.`);
+  const parsed = parseSoundcloudPage(await response.text());
+  if (!parsed) {
+    throw new Error("SoundCloud did not expose this set's track list. It may be private or region-locked.");
+  }
+  return parsed;
+}
+
 app.get("/spotify/import", async (req, res) => {
   const url = String(req.query.url || "").trim();
   if (!url) return jsonError(res, 400, "A Spotify playlist URL is required.");
-  const requested = Number(req.query.limit);
-  const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 100) : 50;
   try {
     const { name, refs } = await spotifyPlaylistRefs(url);
-    const searchCache = new Map();
-    const lookup = async (query) => {
-      const key = query.toLowerCase();
-      if (searchCache.has(key)) return searchCache.get(key);
-      const params = new URLSearchParams({ page: "1", page_size: "50", search: query });
-      const body = await importJson(`/api/music/tracks/?${params.toString()}`);
-      const candidates = Array.isArray(body.results) ? body.results.map(tapSedaTrack) : [];
-      searchCache.set(key, candidates);
-      return candidates;
-    };
-    const resolve = async (reference) => {
-      const artists = splitArtists(reference.artist);
-      const combined = [reference.title, artists[0] || ""].join(" ").trim();
-      const queries = [combined];
-      const bare = String(reference.title || "").trim();
-      if (bare && !queries.includes(bare)) queries.push(bare);
-      for (const query of queries) {
-        if (!query) continue;
-        let candidates;
-        try {
-          candidates = await lookup(query);
-        } catch (error) {
-          if (process.env.IMPORT_DEBUG) {
-            console.log(`search failed for "${query}": ${error instanceof Error ? error.message : error}`);
-          }
-          continue;
-        }
-        let best = null;
-        for (const track of candidates) {
-          const score = matchScore(reference, track);
-          if (score < 0.55) continue;
-          if (!best || score > best.score) best = { score, track };
-        }
-        if (best) {
-          if (process.env.IMPORT_DEBUG) {
-            console.log(`match ${reference.title} / ${reference.artist} -> ${best.track.title} / ${best.track.artist.name} (${best.score.toFixed(3)})`);
-          }
-          return best.track;
-        }
-      }
-      return null;
-    };
-    // Four searches in flight keeps a 50-row playlist near 20s instead of a
-    // full minute, and TapSeda answers bursts of ten without throttling.
-    const slice = refs.slice(0, limit);
-    const matches = new Array(slice.length).fill(null);
-    let cursor = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(4, slice.length) }, async () => {
-        while (cursor < slice.length) {
-          const index = cursor;
-          cursor += 1;
-          try {
-            matches[index] = await resolve(slice[index]);
-          } catch {
-            matches[index] = null;
-          }
-        }
-      }),
-    );
-    const tracks = [];
-    const unmatched = [];
-    const seen = new Set();
-    matches.forEach((track, index) => {
-      if (track && !seen.has(track.id)) {
-        seen.add(track.id);
-        tracks.push(track);
-      } else if (!track) {
-        unmatched.push(slice[index]);
-      }
-    });
-    return res.json({ name, source_url: url, tracks, unmatched, total: refs.length });
+    const limit = Number(req.query.limit) || 0;
+    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit });
+    return res.json({ name, source_url: url, tracks, unmatched, total, source: "spotify" });
   } catch (error) {
     return jsonError(res, 502, error instanceof Error ? error.message : "Spotify import failed.");
   }
 });
 
+app.get("/soundcloud/import", async (req, res) => {
+  const url = String(req.query.url || "").trim();
+  if (!url) return jsonError(res, 400, "A SoundCloud playlist URL is required.");
+  try {
+    const { name, refs } = await soundcloudPlaylistRefs(url);
+    const limit = Number(req.query.limit) || 0;
+    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit });
+    return res.json({ name, source_url: url, tracks, unmatched, total, source: "soundcloud" });
+  } catch (error) {
+    return jsonError(res, 502, error instanceof Error ? error.message : "SoundCloud import failed.");
+  }
+});
+
 app.get("/api/*", proxy);
 app.head("/api/*", proxy);
-app.listen(port, () => console.log(`tapseda-player proxy listening on http://localhost:${port}`));
+
+if (require.main === module) {
+  app.listen(port, () => console.log(`tapseda-player proxy listening on http://localhost:${port}`));
+}
+
+module.exports = { app, parseSoundcloudPage, soundcloudPlaylistRefs, matchScore, splitArtists };

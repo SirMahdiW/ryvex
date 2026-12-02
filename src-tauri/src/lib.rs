@@ -27,6 +27,7 @@ pub fn run() {
             commands::get_trending_artists,
             commands::search_external,
             commands::import_spotify_playlist,
+            commands::import_soundcloud_playlist,
             commands::download_track
         ])
         .run(tauri::generate_context!())
