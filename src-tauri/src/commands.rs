@@ -167,3 +167,34 @@ pub async fn import_soundcloud_playlist(
         .await
         .map_err(|error| error.to_string())
 }
+
+/// Start a playlist import and return at once with its job id. The work runs
+/// in the background so the UI can poll phase and progress.
+#[tauri::command]
+pub async fn start_import_job(
+    app: tauri::AppHandle,
+    url: String,
+    provider: String,
+    limit: Option<usize>,
+    track: Option<usize>,
+) -> Result<String, String> {
+    let job_id = {
+        let state = app.state::<AppState>();
+        state.create_import_job(track).await
+    };
+    let handle = app.clone();
+    let job = job_id.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = handle.state::<AppState>();
+        state.run_import_job(&job, &url, &provider, limit).await;
+    });
+    Ok(job_id)
+}
+
+#[tauri::command]
+pub async fn get_import_job(
+    state: State<'_, AppState>,
+    job_id: String,
+) -> Result<crate::models::ImportJob, String> {
+    Ok(state.get_import_job(&job_id).await)
+}

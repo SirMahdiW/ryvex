@@ -27,11 +27,11 @@ await page.goto(`${BASE}/#/library`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector('input[aria-label="Playlist URL"]', { timeout: 30000 });
 await page.fill('input[aria-label="Playlist URL"]', PLAYLIST_URL);
 await page.getByRole("button", { name: "Import", exact: true }).click();
-await page.getByText(/From spotify/).waitFor({ timeout: 240000 });
+await page.getByTestId("import-widget").getByText(/tracks matched/).waitFor({ timeout: 300000 });
 await page.waitForTimeout(600);
 await page.screenshot({ path: path.join(OUT, "web-library.png") });
 
-const summary = (await page.locator("text=/matched/").first().textContent())?.trim() ?? "";
+const summary = (await page.locator("text=/tracks matched/").first().textContent())?.trim() ?? "";
 console.log("SUMMARY:", summary);
 
 const savedName = await page.locator('button:has-text("tracks")').first().textContent();

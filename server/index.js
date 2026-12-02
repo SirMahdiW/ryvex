@@ -83,6 +83,52 @@ let importCursor = 0;
 let importLanes = [];
 let importPenaltyUntil = 0;
 
+/* Import job state: the widget drives an import through a job id so the UI can
+ * show phase and progress while the backend works through the lanes. */
+const importJobs = new Map();
+let importJobSeq = 0;
+
+function createImportJob(provider, url, limit, track) {
+  const id = `imp-${Date.now().toString(36)}-${(importJobSeq += 1)}`;
+  const job = {
+    id,
+    provider,
+    url,
+    limit: limit > 0 ? limit : 0,
+    track: track > 0 ? track : 0,
+    status: "queued",
+    phase: "queued",
+    progress: { done: 0, total: 0 },
+    result: null,
+    error: null,
+    createdAt: Date.now(),
+  };
+  importJobs.set(id, job);
+  return job;
+}
+
+function updateImportJob(id, patch) {
+  const job = importJobs.get(id);
+  if (job) Object.assign(job, patch);
+  return job;
+}
+
+async function runImportJob(job) {
+  job.status = "running";
+  job.phase = "resolving";
+  job.error = null;
+  job.result = null;
+  job.progress = { done: 0, total: 0 };
+  try {
+    const { name, refs } = job.provider === "soundcloud" ? await soundcloudPlaylistRefs(job.url) : await spotifyPlaylistRefs(job.url);
+    await importPlaylist({ name, refs, limit: job.limit, job });
+  } catch (error) {
+    job.status = "failed";
+    job.phase = "failed";
+    job.error = error instanceof Error ? error.message : "Playlist import failed.";
+  }
+}
+
 async function importJson(path) {
   const key = `GET ${path}`;
   const hit = cached(key);
@@ -139,12 +185,14 @@ async function upstreamJson(path) {
 app.use((_req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", allowOrigin);
   if (allowOrigin !== "*") res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "*");
   next();
 });
 
 app.options("*", (_req, res) => res.status(204).end());
+// Playlist-import jobs post JSON; without a parser every POST body is empty.
+app.use(express.json({ limit: "64kb" }));
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
 function send(res, method, status, contentType, contentLength, body) {
@@ -715,11 +763,16 @@ async function acquireImportedTrack(reference) {
   return null;
 }
 
-async function importPlaylist({ name, refs, limit }) {
+async function importPlaylist({ name, refs, limit, job }) {
   const all = refs;
-  const list = limit > 0 ? all.slice(0, limit) : all;
+  const list = job && job.track > 0 ? all.slice(job.track, job.track + 1) : limit > 0 ? all.slice(0, limit) : all;
+  if (job) {
+    job.phase = "matching";
+    job.progress = { done: 0, total: list.length };
+  }
   const matches = new Array(list.length).fill(null);
   let searchCursor = 0;
+  let searched = 0;
   const lanes = Array.from(
     { length: Math.min(IMPORT_SEARCH_LANES, Math.max(1, list.length)) },
     async () => {
@@ -732,6 +785,8 @@ async function importPlaylist({ name, refs, limit }) {
         } catch {
           matches[index] = null;
         }
+        searched += 1;
+        if (job) job.progress = { done: searched, total: list.length };
       }
     },
   );
@@ -739,8 +794,14 @@ async function importPlaylist({ name, refs, limit }) {
   // Rows the catalogue could not place go to the preview providers in the same
   // small-lane pattern, so a long import waits for the slowest lane, not for
   // every row in turn.
+  if (job) {
+    job.phase = "acquiring";
+    job.progress = { done: matches.filter(Boolean).length, total: all.length };
+  }
   const acquired = new Array(list.length).fill(null);
   let acquireIndex = 0;
+  let acquiredCount = matches.filter(Boolean).length;
+  if (job) job.progress = { done: acquiredCount, total: all.length };
   const acquireTasks = Array.from(
     { length: Math.min(3, Math.max(1, list.length)) },
     async () => {
@@ -754,6 +815,8 @@ async function importPlaylist({ name, refs, limit }) {
         } catch {
           acquired[index] = null;
         }
+        if (acquired[index]) acquiredCount += 1;
+        if (job) job.progress = { done: acquiredCount, total: all.length };
       }
     },
   );
@@ -767,10 +830,17 @@ async function importPlaylist({ name, refs, limit }) {
       seen.add(track.id);
       tracks.push(track);
     } else if (!track) {
-      unmatched.push(list[index]);
+      unmatched.push({ ...list[index], index });
     }
   }
-  return { name, tracks, unmatched, total: all.length };
+  const result = { name, tracks, unmatched, total: all.length };
+  if (job) {
+    job.status = "done";
+    job.phase = "done";
+    job.progress = { done: tracks.length, total: all.length };
+    job.result = result;
+  }
+  return result;
 }
 
 /**
@@ -873,6 +943,91 @@ app.get("/soundcloud/import", async (req, res) => {
   }
 });
 
+/* Import jobs: the widget creates a job, then follows phase + progress until
+ * the backend resolves the playlist and acquires previews. */
+app.post("/import/jobs", (req, res) => {
+  const provider = String(req.body?.provider || "").trim().toLowerCase();
+  const url = String(req.body?.url || "").trim();
+  const limit = Number(req.body?.limit) || 0;
+  const track = Number(req.body?.track) || 0;
+  if (provider !== "spotify" && provider !== "soundcloud") {
+    return jsonError(res, 400, "provider must be \"spotify\" or \"soundcloud\".");
+  }
+  if (!url) return jsonError(res, 400, "A playlist URL is required.");
+  const job = createImportJob(provider, url, limit, track);
+  void runImportJob(job).catch(() => {});
+  return res.status(201).json(job);
+});
+
+app.get("/import/jobs/:id", (req, res) => {
+  const job = importJobs.get(req.params.id);
+  if (!job) return jsonError(res, 404, "Import job not found.");
+  return res.json(job);
+});
+
+app.get("/import/jobs/:id/progress", async (req, res) => {
+  const job = importJobs.get(req.params.id);
+  if (!job) {
+    return res.status(404).json({ error: "Import job not found." });
+  }
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    "Access-Control-Allow-Origin": allowOrigin,
+  });
+  res.flushHeaders?.();
+  let last = "";
+  const writeState = () => {
+    const payload = JSON.stringify({
+      status: job.status,
+      phase: job.phase,
+      progress: job.progress,
+      result: job.result,
+      error: job.error,
+    });
+    if (payload === last) return;
+    last = payload;
+    res.write(`event: state\ndata: ${payload}\n\n`);
+  };
+  const timer = setInterval(() => res.write(": heartbeat\n\n"), 15000);
+  const close = () => {
+    clearInterval(timer);
+    res.end();
+  };
+  req.on("close", close);
+  const startedAt = Date.now();
+  for (;;) {
+    await delay(250);
+    writeState();
+    const current = importJobs.get(req.params.id);
+    if (current?.status === "done" || current?.status === "failed") break;
+    if (Date.now() - startedAt > 600000) break;
+  }
+  clearInterval(timer);
+  res.end();
+});
+
+app.post("/import/track", async (req, res) => {
+  const provider = String(req.body?.provider || "").trim().toLowerCase();
+  const url = String(req.body?.url || "").trim();
+  const index = Number(req.body?.index);
+  if ((provider !== "spotify" && provider !== "soundcloud") || !url) {
+    return jsonError(res, 400, "A provider playlist URL and row index are required.");
+  }
+  try {
+    const { name, refs } = provider === "soundcloud" ? await soundcloudPlaylistRefs(url) : await spotifyPlaylistRefs(url);
+    const reference = refs[Math.min(Math.max(Number.isFinite(index) ? index : 0, 0), Math.max(refs.length - 1, 0))];
+    if (!reference) {
+      return res.json({ track: null, error: "Row not found in the playlist." });
+    }
+    const track = await resolveImportedTrack(reference);
+    return res.json({ track, error: null, source: track?.source ?? null });
+  } catch (error) {
+    return res.status(502).json({ track: null, error: error instanceof Error ? error.message : "Track lookup failed." });
+  }
+});
+
 app.get("/api/*", proxy);
 app.head("/api/*", proxy);
 
@@ -880,4 +1035,4 @@ if (require.main === module) {
   app.listen(port, () => console.log(`tapseda-player proxy listening on http://localhost:${port}`));
 }
 
-module.exports = { app, parseSoundcloudPage, soundcloudPlaylistRefs, matchScore, splitArtists };
+module.exports = { app, parseSoundcloudPage, soundcloudPlaylistRefs, matchScore, splitArtists, importJobs, createImportJob, runImportJob, updateImportJob };

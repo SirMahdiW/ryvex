@@ -30,6 +30,7 @@ export default defineConfig({
       "/external": { target: "http://127.0.0.1:8787", changeOrigin: true },
       "/spotify": { target: "http://127.0.0.1:8787", changeOrigin: true },
       "/soundcloud": { target: "http://127.0.0.1:8787", changeOrigin: true },
+      "/import": { target: "http://127.0.0.1:8787", changeOrigin: true },
     },
   },
   clearScreen: false,

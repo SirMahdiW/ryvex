@@ -28,6 +28,8 @@ pub fn run() {
             commands::search_external,
             commands::import_spotify_playlist,
             commands::import_soundcloud_playlist,
+            commands::start_import_job,
+            commands::get_import_job,
             commands::download_track
         ])
         .run(tauri::generate_context!())

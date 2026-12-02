@@ -98,6 +98,7 @@ export interface SpotifyRef {
   title: string;
   artist: string;
   duration_ms: number | null;
+  index?: number;
 }
 
 export interface PlaylistImport {
@@ -151,6 +152,34 @@ export interface ImportState {
   url: string;
   result: PlaylistImport | null;
   error: string | null;
+  jobId: string | null;
+  phase: ImportPhase;
+  progress: ImportProgress;
+}
+
+/** Live state of a running playlist-import job. */
+export interface ImportJob {
+  id: string;
+  status: ImportJobStatus;
+  phase: ImportPhase;
+  progress: ImportProgress;
+  result: PlaylistImport | null;
+  error: string | null;
+}
+
+export type ImportPhase =
+  | "queued"
+  | "resolving"
+  | "matching"
+  | "acquiring"
+  | "done"
+  | "failed";
+
+export type ImportJobStatus = "queued" | "running" | "done" | "failed";
+
+export interface ImportProgress {
+  done: number;
+  total: number;
 }
 
 export interface AppData {
@@ -198,7 +227,7 @@ export interface AppData {
   deletePlaylist: (id: string) => void;
   removeFromPlaylist: (id: string, trackId: number) => void;
   setImportUrl: (url: string) => void;
-  runImport: () => void;
+  runImport: (url?: string) => void;
 }
 
 export function trackCover(track: Track, size: "thumbnail" | "medium" | "large" = "medium"): string | null {

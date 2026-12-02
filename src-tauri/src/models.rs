@@ -191,6 +191,24 @@ pub struct PlaylistImport {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportProgress {
+    pub done: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportJob {
+    pub id: String,
+    pub status: String,
+    pub phase: String,
+    pub progress: ImportProgress,
+    pub result: Option<PlaylistImport>,
+    pub error: Option<String>,
+    #[serde(default)]
+    pub track: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackListResponse {
     #[serde(default)]
     pub count: usize,

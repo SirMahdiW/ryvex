@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { FolderOpen, Link2, Loader2, Music2, Play, Plus, Upload } from "lucide-react";
+import { FolderOpen, Music2, Play, Plus, Upload } from "lucide-react";
 import TrackRow from "../components/TrackRow";
+import ImportWidget from "../components/import/ImportWidget";
 import { EmptyState, ProgressBar, ScreenHeader } from "../components/ui";
 import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
@@ -120,69 +121,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
           />
         </div>
 
-        <div className="glass-panel p-6">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-accent-hover">
-            <Link2 size={21} />
-          </span>
-          <h3 className="mt-4 text-[16px] font-semibold">Import a playlist</h3>
-          <p className="mt-1 text-[12.5px] leading-relaxed text-text-secondary">
-            Public Spotify or SoundCloud playlist links are matched against the catalogue. Unmatched rows are listed, never invented.
-          </p>
-          <form
-            className="mt-4 flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              data.runImport();
-            }}
-          >
-            <input
-              className="search-pill h-9 min-w-0 flex-1 px-3 text-[12px]"
-              value={data.importing.url}
-              onChange={(event) => data.setImportUrl(event.target.value)}
-              placeholder="Spotify or SoundCloud playlist link"
-              aria-label="Playlist URL"
-            />
-            <button type="submit" className="btn btn-primary h-9 px-3" disabled={data.importing.loading}>
-              {data.importing.loading ? <Loader2 size={14} className="animate-spin" /> : "Import"}
-            </button>
-          </form>
-          {data.importing.loading ? (
-            <p className="mt-2 flex items-center gap-2 text-[12px] text-text-muted">
-              <Loader2 size={12} className="animate-spin" />
-              Reading the playlist and searching TapSeda song by song. This usually takes under a minute.
-            </p>
-          ) : null}
-          {data.importing.error ? <p className="mt-2 text-[12px] text-danger">{data.importing.error}</p> : null}
-          {data.importing.result ? (
-            <div className="mt-3 text-[12px] text-text-secondary">
-              <p>
-                <span className="text-text-primary">{data.importing.result.name}</span> — matched{" "}
-                {data.importing.result.tracks.length} of {data.importing.result.total}.
-                {data.importing.result.source ? ` From ${data.importing.result.source}.` : ""}
-              </p>
-              {data.importing.result.tracks.length === 0 ? (
-                <p className="mt-1 text-[11.5px] text-warning">
-                  None of these songs are in the TapSeda catalogue, so nothing was imported. Only exact artist matches
-                  are accepted — a different recording of the same title is never substituted.
-                </p>
-              ) : null}
-              {data.importing.result.unmatched.length > 0 ? (
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-accent-hover">
-                    {data.importing.result.unmatched.length} unmatched
-                  </summary>
-                  <ul className="mt-1 max-h-32 overflow-y-auto pl-4 text-[11px]">
-                    {data.importing.result.unmatched.map((item, index) => (
-                      <li key={`${item.title}-${index}`}>
-                        {item.title} — {item.artist}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        <ImportWidget data={data} />
       </div>
 
       <section>

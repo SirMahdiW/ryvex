@@ -1,7 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
+﻿import { invoke } from "@tauri-apps/api/core";
 import type {
   Artist,
   Category,
+  ImportJob,
   Page,
   PlaylistImport,
   Track,
@@ -297,4 +298,189 @@ export async function importPlaylist(
   if (limit) params.set("limit", String(limit));
   const path = provider === "soundcloud" ? "/soundcloud/import" : "/spotify/import";
   return await webFetch<PlaylistImport>(`${path}?${params.toString()}`, serviceBase());
+}
+
+async function webJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${serviceBase()}${path}`, {
+      ...init,
+      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+      mode: "cors",
+    });
+  } catch {
+    throw new DataError("cors", CORS_MESSAGE);
+  }
+  if (!response.ok) {
+    throw new DataError("status", `Request failed (${response.status}).`);
+  }
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new DataError("parse", "The API returned a response that could not be parsed.");
+  }
+}
+
+/**
+ * Create a playlist-import job on the backend and return its live state.
+ * Jobs run on the local proxy (web) or in the Rust import pipeline (Tauri).
+ */
+export async function startImportJob(
+  url: string,
+  provider: ImportProvider,
+  limit?: number | null,
+  track?: number | null,
+): Promise<ImportJob> {
+  const trimmed = url.trim();
+  if (!trimmed) throw new Error("A playlist URL is required.");
+  if (isTauriRuntime()) {
+    const id = await invokeTauri<string>("start_import_job", {
+      url: trimmed,
+      provider,
+      limit: limit ?? null,
+      track: track ?? null,
+    });
+    return await getImportJob(id);
+  }
+  return await webJson<ImportJob>(
+    "/import/jobs",
+    { method: "POST", body: JSON.stringify({ url: trimmed, provider, limit: limit ?? null, track: track ?? null }) },
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Wait for a job to finish, reporting every state change on the way. Polling
+ * works for both transports: the Rust pipeline keeps jobs in memory and the
+ * proxy exposes GET /import/jobs/:id.
+ */
+export async function awaitImportJob(
+  jobId: string,
+  onUpdate?: (job: ImportJob) => void,
+  timeoutMs = 15 * 60 * 1000,
+): Promise<ImportJob> {
+  const startedAt = Date.now();
+  for (;;) {
+    const job = await getImportJob(jobId).catch(() => null);
+    if (job) {
+      onUpdate?.(job);
+      if (job.status === "done" || job.status === "failed") return job;
+    }
+    if (Date.now() - startedAt > timeoutMs) {
+      throw new DataError("network", "The playlist import is taking too long. Try again.");
+    }
+    await delay(700);
+  }
+}
+
+export async function getImportJob(jobId: string): Promise<ImportJob> {
+  if (isTauriRuntime()) {
+    return await invokeTauri<ImportJob>("get_import_job", { jobId });
+  }
+  return await webJson<ImportJob>(`/import/jobs/${encodeURIComponent(jobId)}`);
+}
+
+function emptyImportJob(): ImportJob {
+  return {
+    id: "",
+    status: "queued",
+    phase: "queued",
+    progress: { done: 0, total: 0 },
+    result: null,
+    error: null,
+  };
+}
+
+/**
+ * Follow an import job. The web build reads the backend SSE stream; the native
+ * build polls the managed job state so progress shows up without a second
+ * transport.
+ */
+export async function watchImportJob(
+  jobId: string,
+  onUpdate: (job: ImportJob) => void,
+  signal?: AbortSignal,
+): Promise<{ stop: () => void }> {
+  if (isTauriRuntime()) {
+    const timer = setInterval(async () => {
+      const job = await getImportJob(jobId).catch(() => null);
+      if (job) onUpdate(job);
+      if (job && (job.status === "done" || job.status === "failed")) clearInterval(timer);
+    }, 700);
+    return {
+      stop: () => {
+        clearInterval(timer);
+      },
+    };
+  }
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) return { stop: () => undefined };
+    signal.addEventListener("abort", abort, { once: true });
+  }
+  const readStream = async () => {
+    const response = await fetch(`${serviceBase()}/import/jobs/${encodeURIComponent(jobId)}/progress`, {
+      headers: { Accept: "text/event-stream" },
+      signal: controller.signal,
+      mode: "cors",
+    });
+    if (!response.ok) throw new DataError("status", `Request failed (${response.status}).`);
+    const reader = response.body?.getReader();
+    if (!reader) throw new DataError("parse", "The import stream could not be read.");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const block of events) {
+        const lines = block.split("\n");
+        const eventName = lines.map((line) => (line.startsWith("event: ") ? line.slice(7) : "")).find(Boolean) ?? "state";
+        const dataLine = lines.map((line) => (line.startsWith("data: ") ? line.slice(7) : "")).find(Boolean);
+        if (!dataLine) continue;
+        let payload: Partial<ImportJob> | null = null;
+        try {
+          payload = JSON.parse(dataLine) as Partial<ImportJob>;
+        } catch {
+          continue;
+        }
+        if (eventName === "state" && payload) {
+          const merged: ImportJob = { ...emptyImportJob(), ...payload, id: payload.id ?? jobId };
+          onUpdate(merged);
+        }
+      }
+    }
+  };
+  void readStream().catch(() => undefined);
+  return {
+    stop: () => {
+      controller.abort();
+      signal?.removeEventListener("abort", abort);
+    },
+  };
+}
+
+/**
+ * Retry a single playlist row that the backend could not place. Returns the
+ * acquired track, or null when the row still cannot be confirmed.
+ */
+export async function retryImportedTrack(
+  provider: ImportProvider,
+  url: string,
+  index: number,
+): Promise<{ track: Track | null; error: string | null }> {
+  const trimmed = url.trim();
+  const body = await webJson<{ track: Track | null; error: string | null }>("/import/track", {
+    method: "POST",
+    body: JSON.stringify({ provider, url: trimmed, index }),
+  });
+  return { track: body.track, error: body.error };
 }

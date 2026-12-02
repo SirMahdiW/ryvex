@@ -11,7 +11,9 @@ use url::Url;
 
 use crate::cache::TtlCache;
 use crate::error::DataError;
-use crate::models::{Artist, Category, Page, PlaylistImport, SpotifyRef, Track, TrackListResponse};
+use crate::models::{
+    Artist, Category, ImportJob, ImportProgress, Page, PlaylistImport, SpotifyRef, Track, TrackListResponse,
+};
 
 pub const DEFAULT_API_BASE: &str = "https://api.tapseda.com";
 pub const DEFAULT_WEB_BASE: &str = "https://tapseda.com";
@@ -26,6 +28,7 @@ const MAX_PAGE_SIZE: u32 = 50;
 /// Import issues one search per playlist row, so it outpaces normal crawling.
 const IMPORT_SEARCH_GAP: Duration = Duration::from_millis(250);
 const MATCH_THRESHOLD: f64 = 0.55;
+static IMPORT_JOB_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Everything the Rust commands need. Managed once by Tauri and shared by all commands.
 pub struct AppState {
@@ -39,6 +42,7 @@ pub struct AppState {
     web_base: String,
     user_agent: String,
     cf_clearance: Option<String>,
+    import_jobs: tokio::sync::Mutex<std::collections::HashMap<String, ImportJob>>,
 }
 
 impl AppState {
@@ -80,7 +84,103 @@ impl AppState {
             web_base,
             user_agent,
             cf_clearance,
+            import_jobs: tokio::sync::Mutex::new(std::collections::HashMap::new()),
         }
+    }
+
+    pub async fn set_import_job(
+        &self,
+        job_id: &str,
+        phase: &str,
+        done: usize,
+        total: usize,
+        result: Option<PlaylistImport>,
+        error: Option<String>,
+    ) {
+        let mut guard = self.import_jobs.lock().await;
+        if let Some(job) = guard.get_mut(job_id) {
+            job.phase = phase.to_string();
+            job.progress = ImportProgress { done, total };
+            job.result = result;
+            job.error = error;
+        }
+    }
+
+    /// Register a job up front and return its id. The caller runs it in the
+    /// background so the UI can poll phase and progress while it works.
+    pub async fn create_import_job(&self, track: Option<usize>) -> String {
+        let job_id = format!(
+            "imp-{}",
+            IMPORT_JOB_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let job = ImportJob {
+            id: job_id.clone(),
+            status: "queued".to_string(),
+            phase: "queued".to_string(),
+            progress: ImportProgress { done: 0, total: 0 },
+            result: None,
+            error: None,
+            track: track.unwrap_or(0),
+        };
+        let mut guard = self.import_jobs.lock().await;
+        guard.insert(job_id.clone(), job);
+        job_id
+    }
+
+    /// Run a registered job to completion and store its terminal state.
+    pub async fn run_import_job(
+        &self,
+        job_id: &str,
+        url: &str,
+        provider: &str,
+        limit: Option<usize>,
+    ) {
+        {
+            let mut guard = self.import_jobs.lock().await;
+            if let Some(job) = guard.get_mut(job_id) {
+                job.status = "running".to_string();
+                job.phase = "resolving".to_string();
+                job.progress = ImportProgress { done: 0, total: 0 };
+            }
+        }
+        let outcome = self
+            .import_playlist(url, limit, provider == "spotify", Some(job_id))
+            .await;
+        let mut guard = self.import_jobs.lock().await;
+        if let Some(job) = guard.get_mut(job_id) {
+            match outcome {
+                Ok(value) => {
+                    job.progress = ImportProgress {
+                        done: value.tracks.len(),
+                        total: value.total,
+                    };
+                    job.result = Some(value);
+                    job.error = None;
+                    job.status = "done".to_string();
+                    job.phase = "done".to_string();
+                }
+                Err(error) => {
+                    job.result = None;
+                    job.error = Some(error.to_string());
+                    job.status = "failed".to_string();
+                    job.phase = "failed".to_string();
+                }
+            }
+        }
+    }
+
+    pub async fn get_import_job(&self, job_id: &str) -> ImportJob {
+        let fallback = ImportJob {
+            id: job_id.to_string(),
+            status: "failed".to_string(),
+            phase: "failed".to_string(),
+            progress: ImportProgress { done: 0, total: 0 },
+            result: None,
+            error: Some("Import job not found.".to_string()),
+            track: 0,
+        };
+        let guard = self.import_jobs.lock().await;
+        guard.get(job_id).cloned().unwrap_or(fallback)
     }
 
     /// Playlist matching issues one search per Spotify row, so it uses a
@@ -646,7 +746,7 @@ impl AppState {
         url: &str,
         limit: Option<usize>,
     ) -> Result<PlaylistImport, DataError> {
-        self.import_playlist(url, limit, true).await
+        self.import_playlist(url, limit, true, None).await
     }
 
     /// Same pipeline for a public SoundCloud playlist. Both providers share one
@@ -656,7 +756,7 @@ impl AppState {
         url: &str,
         limit: Option<usize>,
     ) -> Result<PlaylistImport, DataError> {
-        self.import_playlist(url, limit, false).await
+        self.import_playlist(url, limit, false, None).await
     }
 
     async fn import_playlist(
@@ -664,18 +764,37 @@ impl AppState {
         url: &str,
         limit: Option<usize>,
         from_spotify: bool,
+        job_id: Option<&str>,
     ) -> Result<PlaylistImport, DataError> {
         let (name, refs) = if from_spotify {
             self.spotify_playlist_refs(url).await?
         } else {
             self.soundcloud_playlist_refs(url).await?
         };
+        let mut job_track = 0usize;
+        if let Some(job_id) = job_id {
+            let guard = self.import_jobs.lock().await;
+            job_track = guard.get(job_id).map(|job| job.track).unwrap_or(0);
+        }
         let total = refs.len();
-        let effective = limit.map(|value| value.min(total)).unwrap_or(total);
+        let list: Vec<SpotifyRef> = if job_track > 0 {
+            refs.iter().skip(job_track).take(1).cloned().collect()
+        } else if let Some(value) = limit {
+            refs.iter().take(value.min(total)).cloned().collect()
+        } else {
+            refs.clone()
+        };
+        let effective = list.len().max(1);
+        let row_total = list.len();
+        if let Some(job_id) = job_id {
+            self.set_import_job(job_id, "matching", 0, row_total, None, None)
+                .await;
+        }
         let mut tracks = Vec::new();
         let mut unmatched = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for reference in refs.into_iter().take(effective.max(1)) {
+        let mut processed = 0usize;
+        for reference in list.into_iter().take(effective) {
             let artists = split_artists(&reference.artist);
             let combined = match artists.first() {
                 Some(artist) => format!("{} {}", reference.title, artist),
@@ -738,15 +857,27 @@ impl AppState {
                     }
                 }
             }
+            processed += 1;
+            if let Some(job_id) = job_id {
+                let phase = if processed >= row_total { "acquiring" } else { "matching" };
+                self.set_import_job(job_id, phase, processed, row_total, None, None)
+                    .await;
+            }
         }
-        Ok(PlaylistImport {
+        let acquired_count = tracks.len();
+        let playlist = PlaylistImport {
             name,
             source_url: url.to_string(),
             tracks,
             unmatched,
             total,
             source: if from_spotify { Some("spotify".to_string()) } else { Some("soundcloud".to_string()) },
-        })
+        };
+        if let Some(job_id) = job_id {
+            self.set_import_job(job_id, "done", acquired_count, total, Some(playlist.clone()), None)
+                .await;
+        }
+        Ok(playlist)
     }
 
     /// Fallback acquisition for playlist rows missing from the TapSeda

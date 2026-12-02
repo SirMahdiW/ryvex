@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import Shell from "./components/Shell";
 import { NavProvider } from "./context/NavContext";
 import { PlayerProvider } from "./context/PlayerContext";
@@ -11,14 +11,16 @@ import {
   getCategoryArtists,
   getHotTracks,
   getTrendingArtists,
-  importPlaylist,
+  awaitImportJob,
   searchAll,
+  startImportJob,
 } from "./lib/dataClient";
 import type {
   Artist,
   BrowseFilter,
   Category,
   ImportState,
+
   Playlist,
   Route,
   Track,
@@ -75,7 +77,15 @@ function hashFor(route: Route): string {
   return `#/${route.view}${route.param ? `/${route.param}` : ""}`;
 }
 
-const emptyImport: ImportState = { loading: false, url: "", result: null, error: null };
+const emptyImport: ImportState = {
+  loading: false,
+  url: "",
+  result: null,
+  error: null,
+  jobId: null,
+  phase: "queued",
+  progress: { done: 0, total: 0 },
+};
 
 export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -332,27 +342,60 @@ export default function App() {
     setImporting((current) => ({ ...current, url, error: null }));
   }, []);
 
-  const runImport = useCallback(() => {
-    const url = importing.url.trim();
+  const runImport = useCallback((rawUrl?: string) => {
+    const url = (rawUrl ?? importing.url).trim();
     if (!url) {
       setImporting((current) => ({ ...current, error: "Paste a playlist link first." }));
       return;
     }
     const provider = url.toLowerCase().includes("soundcloud") ? "soundcloud" : "spotify";
-    setImporting({ loading: true, url, result: null, error: null });
-    void importPlaylist(url, provider, null)
-      .then((result) => {
-        setImporting({ loading: false, url, result, error: null });
-        if (result.tracks.length > 0) savePlaylist(result.name, result.tracks);
-      })
-      .catch((cause: unknown) => {
-        setImporting({
-          loading: false,
-          url,
-          result: null,
-          error: cause instanceof Error ? cause.message : "Playlist import failed.",
+    setImporting({
+      loading: true,
+      url,
+      result: null,
+      error: null,
+      jobId: null,
+      phase: "queued",
+      progress: { done: 0, total: 0 },
+    });
+    void (async () => {
+      try {
+        const job = await startImportJob(url, provider, null);
+        const latest = await awaitImportJob(job.id, (next) => {
+          setImporting((current) => ({
+            ...current,
+            loading: next.status === "queued" || next.status === "running",
+            phase: next.phase,
+            progress: next.progress,
+            error: next.status === "failed" ? next.error ?? "Playlist import failed." : current.error,
+          }));
         });
-      });
+        if (latest.status === "done") {
+          setImporting((current) => ({
+            ...current,
+            loading: false,
+            url,
+            result: latest.result,
+            error: null,
+            jobId: job.id,
+          }));
+          if (latest.result && latest.result.tracks.length > 0) {
+            savePlaylist(latest.result.name, latest.result.tracks);
+          }
+        } else if (latest.status === "failed") {
+          setImporting((current) => ({
+            ...current,
+            loading: false,
+            url,
+            result: null,
+            error: latest.error ?? "Playlist import failed.",
+            jobId: job.id,
+          }));
+        }
+      } catch {
+        setImporting((current) => ({ ...current, loading: false, error: "Playlist import failed." }));
+      }
+    })();
   }, [importing.url, savePlaylist]);
 
   const navApi = {
