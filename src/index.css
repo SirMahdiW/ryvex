@@ -1170,3 +1170,47 @@ input,
     min-height: 46px;
   }
 }
+
+
+/* Touch-first affordances: never hide essential track actions behind hover. */
+@media (hover: none) and (pointer: coarse) {
+  .card .art-frame .play-fab,
+  .card .art-frame button[aria-label*="favorites"] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .card .art-frame .play-fab {
+    box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(199, 243, 107, 0.18);
+  }
+  .track-row .icon-button,
+  .track-row button[aria-label*="favorite"],
+  .track-row button[aria-label*="Favorite"] {
+    opacity: 1;
+  }
+}
+
+/* Small-screen rhythm and wide-screen workspace balance. */
+@media (max-width: 767px) {
+  .web-wrap {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .screen-enter {
+    animation-duration: 220ms;
+  }
+  .shelf {
+    grid-auto-columns: minmax(138px, 42vw);
+    gap: 13px;
+  }
+}
+@media (min-width: 1280px) {
+  .app-sidebar {
+    width: 260px;
+    flex-basis: 260px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter {
+    animation: none;
+  }
+}
