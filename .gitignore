@@ -31,3 +31,7 @@ review/qa-*.json
 review/qa-*.jsonl
 review/verify-*.json
 review/verify-*.png
+
+# Kotlin compiler scratch
+src-tauri/gen/android/.kotlin/
+
