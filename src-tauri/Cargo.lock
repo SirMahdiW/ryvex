@@ -3294,7 +3294,7 @@ dependencies = [
 
 [[package]]
 name = "tapseda-player"
-version = "0.1.4"
+version = "0.1.6"
 dependencies = [
  "dotenvy",
  "once_cell",
