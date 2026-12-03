@@ -83,6 +83,7 @@ const emptyImport: ImportState = {
   result: null,
   error: null,
   jobId: null,
+  playlistId: null,
   phase: "queued",
   progress: { done: 0, total: 0 },
 };
@@ -284,10 +285,11 @@ export default function App() {
   }, []);
 
   const savePlaylist = useCallback((name: string, tracks: Track[]) => {
+    const id = `playlist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setPlaylists((current) => {
       const next = [
         {
-          id: `playlist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          id,
           name: name.trim() || "Untitled playlist",
           tracks,
           created_at: Date.now(),
@@ -297,6 +299,7 @@ export default function App() {
       persistPlaylists(next);
       return next;
     });
+    return id;
   }, []);
 
   const openPlaylist = useCallback(
@@ -355,6 +358,7 @@ export default function App() {
       result: null,
       error: null,
       jobId: null,
+      playlistId: null,
       phase: "queued",
       progress: { done: 0, total: 0 },
     });
@@ -371,6 +375,10 @@ export default function App() {
           }));
         });
         if (latest.status === "done") {
+          const playlistId =
+            latest.result && latest.result.tracks.length > 0
+              ? savePlaylist(latest.result.name, latest.result.tracks)
+              : null;
           setImporting((current) => ({
             ...current,
             loading: false,
@@ -378,10 +386,8 @@ export default function App() {
             result: latest.result,
             error: null,
             jobId: job.id,
+            playlistId,
           }));
-          if (latest.result && latest.result.tracks.length > 0) {
-            savePlaylist(latest.result.name, latest.result.tracks);
-          }
         } else if (latest.status === "failed") {
           setImporting((current) => ({
             ...current,
@@ -397,6 +403,23 @@ export default function App() {
       }
     })();
   }, [importing.url, savePlaylist]);
+
+  const addImportedTrack = useCallback(
+    (track: Track) => {
+      const playlistId = importing.playlistId;
+      if (!playlistId) return;
+      setPlaylists((current) => {
+        const next = current.map((playlist) =>
+          playlist.id === playlistId && !playlist.tracks.some((entry) => entry.id === track.id)
+            ? { ...playlist, tracks: [...playlist.tracks, track] }
+            : playlist,
+        );
+        persistPlaylists(next);
+        return next;
+      });
+    },
+    [importing.playlistId],
+  );
 
   const navApi = {
     route,
@@ -448,6 +471,7 @@ export default function App() {
     removeFromPlaylist,
     setImportUrl,
     runImport,
+    addImportedTrack,
   };
 
   return (

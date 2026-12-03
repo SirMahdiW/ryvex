@@ -385,8 +385,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               <p className="kicker mb-2">About this track</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
                 {currentTrack.artist.is_verified ? "Verified artist on TapSeda. " : ""}
-                {currentTrack.play_count.toLocaleString()} plays and {currentTrack.like_count.toLocaleString()} likes on the
-                public catalogue.
+                {currentTrack.play_count?.toLocaleString() ?? "—"} plays and{" "}
+                {currentTrack.like_count?.toLocaleString() ?? "—"} likes on the public catalogue.
                 {currentTrack.release_date_shamsi ? ` Released ${currentTrack.release_date_shamsi}.` : ""}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

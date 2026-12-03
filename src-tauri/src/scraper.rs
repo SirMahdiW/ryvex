@@ -30,6 +30,15 @@ const IMPORT_SEARCH_GAP: Duration = Duration::from_millis(250);
 const MATCH_THRESHOLD: f64 = 0.55;
 static IMPORT_JOB_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// A playlist as read from a provider, before matching: its display metadata
+/// plus the ordered rows to resolve.
+pub struct PlaylistSource {
+    pub name: String,
+    pub refs: Vec<SpotifyRef>,
+    pub cover_url: Option<String>,
+    pub creator: Option<String>,
+}
+
 /// Everything the Rust commands need. Managed once by Tauri and shared by all commands.
 pub struct AppState {
     client: Client,
@@ -120,7 +129,7 @@ impl AppState {
             progress: ImportProgress { done: 0, total: 0 },
             result: None,
             error: None,
-            track: track.unwrap_or(0),
+            track,
         };
         let mut guard = self.import_jobs.lock().await;
         guard.insert(job_id.clone(), job);
@@ -177,7 +186,7 @@ impl AppState {
             progress: ImportProgress { done: 0, total: 0 },
             result: None,
             error: Some("Import job not found.".to_string()),
-            track: 0,
+            track: None,
         };
         let guard = self.import_jobs.lock().await;
         guard.get(job_id).cloned().unwrap_or(fallback)
@@ -661,7 +670,7 @@ impl AppState {
 
     /// Keyless read of a public Spotify playlist. Spotify's embed page carries
     /// the track list in `__NEXT_DATA__`; no token or account is needed.
-    pub async fn spotify_playlist_refs(&self, input: &str) -> Result<(String, Vec<SpotifyRef>), DataError> {
+    pub async fn spotify_playlist_refs(&self, input: &str) -> Result<PlaylistSource, DataError> {
         let id = spotify_playlist_id(input)
             .ok_or_else(|| DataError::Missing("That is not a Spotify playlist URL.".to_string()))?;
         let url = format!("https://open.spotify.com/embed/playlist/{id}");
@@ -706,16 +715,31 @@ impl AppState {
                     title,
                     artist: decode_entities(&json_string(item, "subtitle")),
                     duration_ms: item.get("duration").and_then(Value::as_i64),
+                    index: None,
                 })
             })
             .collect();
-        Ok((decode_entities(&name), refs))
+        let cover_url = entity
+            .pointer("/coverArt/sources/0/url")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let creator = entity
+            .get("subtitle")
+            .and_then(Value::as_str)
+            .map(decode_entities)
+            .filter(|value| !value.trim().is_empty());
+        Ok(PlaylistSource {
+            name: decode_entities(&name),
+            refs,
+            cover_url,
+            creator,
+        })
     }
 
     /// Keyless read of a public SoundCloud set. The page ships
     /// `window.__sc_hydration`, whose `playlist` entry carries every track; the
     /// oEmbed endpoint only names the set, so it cannot drive a real import.
-    pub async fn soundcloud_playlist_refs(&self, input: &str) -> Result<(String, Vec<SpotifyRef>), DataError> {
+    pub async fn soundcloud_playlist_refs(&self, input: &str) -> Result<PlaylistSource, DataError> {
         let trimmed = input.trim();
         let candidate = trimmed.split('?').next().unwrap_or(trimmed).trim_end_matches('/');
         let base = if candidate.starts_with("http://") || candidate.starts_with("https://") {
@@ -766,19 +790,25 @@ impl AppState {
         from_spotify: bool,
         job_id: Option<&str>,
     ) -> Result<PlaylistImport, DataError> {
-        let (name, refs) = if from_spotify {
+        let source = if from_spotify {
             self.spotify_playlist_refs(url).await?
         } else {
             self.soundcloud_playlist_refs(url).await?
         };
-        let mut job_track = 0usize;
+        let PlaylistSource {
+            name,
+            refs,
+            cover_url,
+            creator,
+        } = source;
+        let mut job_track: Option<usize> = None;
         if let Some(job_id) = job_id {
             let guard = self.import_jobs.lock().await;
-            job_track = guard.get(job_id).map(|job| job.track).unwrap_or(0);
+            job_track = guard.get(job_id).and_then(|job| job.track);
         }
         let total = refs.len();
-        let list: Vec<SpotifyRef> = if job_track > 0 {
-            refs.iter().skip(job_track).take(1).cloned().collect()
+        let list: Vec<SpotifyRef> = if let Some(index) = job_track {
+            refs.iter().skip(index).take(1).cloned().collect()
         } else if let Some(value) = limit {
             refs.iter().take(value.min(total)).cloned().collect()
         } else {
@@ -794,7 +824,8 @@ impl AppState {
         let mut unmatched = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut processed = 0usize;
-        for reference in list.into_iter().take(effective) {
+        let index_offset = job_track.unwrap_or(0);
+        for (position, reference) in list.into_iter().take(effective).enumerate() {
             let artists = split_artists(&reference.artist);
             let combined = match artists.first() {
                 Some(artist) => format!("{} {}", reference.title, artist),
@@ -853,7 +884,11 @@ impl AppState {
                     match acquired {
                         Some(track) if seen.insert(track.id) => tracks.push(track),
                         Some(_) => {}
-                        None => unmatched.push(reference),
+                        None => {
+                            let mut miss = reference;
+                            miss.index = Some(position + index_offset);
+                            unmatched.push(miss);
+                        }
                     }
                 }
             }
@@ -872,6 +907,8 @@ impl AppState {
             unmatched,
             total,
             source: if from_spotify { Some("spotify".to_string()) } else { Some("soundcloud".to_string()) },
+            cover_url,
+            creator,
         };
         if let Some(job_id) = job_id {
             self.set_import_job(job_id, "done", acquired_count, total, Some(playlist.clone()), None)
@@ -1037,7 +1074,7 @@ fn json_array_after(text: &str, marker: &str) -> Option<Value> {
 
 /// Pick the SoundCloud set (or single track) out of the hydration array and
 /// flatten it into importer references, keeping the set's order.
-fn soundcloud_refs_from_hydration(value: &Value) -> Option<(String, Vec<SpotifyRef>)> {
+fn soundcloud_refs_from_hydration(value: &Value) -> Option<PlaylistSource> {
     let entries = value.as_array()?;
     let pick = |kind: &str| {
         entries.iter().find(|entry| {
@@ -1071,6 +1108,7 @@ fn soundcloud_refs_from_hydration(value: &Value) -> Option<(String, Vec<SpotifyR
             title: title.trim().to_string(),
             artist: artist.to_string(),
             duration_ms: row.get("duration").and_then(Value::as_i64),
+            index: None,
         });
     }
     let name = data
@@ -1081,7 +1119,18 @@ fn soundcloud_refs_from_hydration(value: &Value) -> Option<(String, Vec<SpotifyR
         .filter(|name| !name.is_empty())
         .unwrap_or("Imported playlist")
         .to_string();
-    Some((name, refs))
+    let cover_url = data
+        .get("artwork_url")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let creator = (!set_owner.trim().is_empty()).then(|| set_owner.to_string());
+    Some(PlaylistSource {
+        name,
+        refs,
+        cover_url,
+        creator,
+    })
 }
 
 fn urlencoding(value: &str) -> String {
@@ -1438,6 +1487,7 @@ mod tests {
             title: "Khodafez (Official Video)".to_string(),
             artist: "SamiLone".to_string(),
             duration_ms: Some(233_000),
+            index: None,
         };
         let good = provider_track(
             "tapseda",
@@ -1467,9 +1517,10 @@ mod tests {
     fn soundcloud_hydration_yields_every_track_in_order() {
         let page = r#"<html><head><script>window.__sc_hydration = [{"hydratable":"playlist","data":{"title":"Late night drive","user":{"username":"owner"},"tracks":[{"title":"Nightcall","user":{"username":"Kavinsky"},"duration":258000},{"title":"Midnight City","user":{"username":"M83"},"duration":244000}]}}];</script></head></html>"#;
         let value = json_array_after(page, "window.__sc_hydration").expect("hydration array");
-        let (name, refs) = soundcloud_refs_from_hydration(&value).expect("playlist");
-        assert_eq!(name, "Late night drive");
-        let rows: Vec<(String, String, Option<i64>)> = refs
+        let source = soundcloud_refs_from_hydration(&value).expect("playlist");
+        assert_eq!(source.name, "Late night drive");
+        let rows: Vec<(String, String, Option<i64>)> = source
+            .refs
             .into_iter()
             .map(|reference| (reference.title, reference.artist, reference.duration_ms))
             .collect();
@@ -1486,11 +1537,11 @@ mod tests {
     fn soundcloud_hydration_handles_a_single_track() {
         let page = r#"<script>window.__sc_hydration = [{"hydratable":"sound","data":{"title":"Solo","user":{"username":"Artist"},"duration":195000}}];</script>"#;
         let value = json_array_after(page, "window.__sc_hydration").expect("hydration array");
-        let (_, refs) = soundcloud_refs_from_hydration(&value).expect("track");
-        assert_eq!(refs.len(), 1);
-        assert_eq!(refs[0].title, "Solo");
-        assert_eq!(refs[0].artist, "Artist");
-        assert_eq!(refs[0].duration_ms, Some(195_000));
+        let source = soundcloud_refs_from_hydration(&value).expect("track");
+        assert_eq!(source.refs.len(), 1);
+        assert_eq!(source.refs[0].title, "Solo");
+        assert_eq!(source.refs[0].artist, "Artist");
+        assert_eq!(source.refs[0].duration_ms, Some(195_000));
     }
 
     #[test]
@@ -1499,6 +1550,7 @@ mod tests {
             title: "STORM II".to_string(),
             artist: "GENER8ION".to_string(),
             duration_ms: Some(173_000),
+            index: None,
         };
         let other_song = provider_track(
             "itunes",

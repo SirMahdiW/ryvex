@@ -50,9 +50,9 @@ function putCache(key, status, contentType, body) {
   cache.set(key, { status, contentType, body, at: Date.now() });
 }
 
-async function fetchWithTimeout(url, options = {}) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal, redirect: "follow" });
   } finally {
@@ -95,7 +95,7 @@ function createImportJob(provider, url, limit, track) {
     provider,
     url,
     limit: limit > 0 ? limit : 0,
-    track: track > 0 ? track : 0,
+    track: Number.isInteger(track) && track >= 0 ? track : null,
     status: "queued",
     phase: "queued",
     progress: { done: 0, total: 0 },
@@ -120,8 +120,8 @@ async function runImportJob(job) {
   job.result = null;
   job.progress = { done: 0, total: 0 };
   try {
-    const { name, refs } = job.provider === "soundcloud" ? await soundcloudPlaylistRefs(job.url) : await spotifyPlaylistRefs(job.url);
-    await importPlaylist({ name, refs, limit: job.limit, job });
+    const { name, refs, cover_url, creator } = job.provider === "soundcloud" ? await soundcloudPlaylistRefs(job.url) : await spotifyPlaylistRefs(job.url);
+    await importPlaylist({ name, refs, limit: job.limit, job, cover_url, creator });
   } catch (error) {
     job.status = "failed";
     job.phase = "failed";
@@ -370,11 +370,41 @@ async function externalJson(url, referer) {
  * firing three lanes at once.
  */
 const PROVIDER_GAP_MS = 320;
+const PROVIDER_TIMEOUT_MS = 8000;
+const PROVIDER_COOLDOWN_MS = 10 * 60 * 1000;
+/* Tests point these at a closed port to reproduce a provider outage without
+ * touching the real services. Defaults are the public endpoints. */
+const PROVIDER_BASE = {
+  itunes: process.env.ITUNES_API_BASE || "https://itunes.apple.com",
+  deezer: process.env.DEEZER_API_BASE || "https://api.deezer.com",
+};
 const providerCache = new Map();
 let providerChain = Promise.resolve();
 let providerNextAt = 0;
-let deezerFailures = 0;
-let deezerCooldownUntil = 0;
+/* A blocked or rate-limited provider is parked for a while instead of making
+ * every remaining row pay its timeout. Rows that need it are reported unmatched
+ * and can be retried once the provider recovers. */
+const providerState = {
+  itunes: { failures: 0, until: 0 },
+  deezer: { failures: 0, until: 0 },
+};
+
+function providerReady(name) {
+  return Date.now() >= providerState[name].until;
+}
+
+function providerSucceeded(name) {
+  providerState[name].failures = 0;
+}
+
+function providerFailed(name) {
+  const state = providerState[name];
+  state.failures += 1;
+  if (state.failures >= 2) {
+    state.failures = 0;
+    state.until = Date.now() + PROVIDER_COOLDOWN_MS;
+  }
+}
 
 function providerJson(url, referer) {
   const hit = providerCache.get(url);
@@ -386,15 +416,19 @@ function providerJson(url, referer) {
       providerNextAt = Date.now() + PROVIDER_GAP_MS;
       let response;
       try {
-        response = await fetchWithTimeout(url, {
-          method: "GET",
-          headers: { "User-Agent": userAgent, Accept: "application/json", Referer: referer },
-        });
+        response = await fetchWithTimeout(
+          url,
+          { method: "GET", headers: { "User-Agent": userAgent, Accept: "application/json", Referer: referer } },
+          PROVIDER_TIMEOUT_MS,
+        );
       } catch {
-        await delay(900 * (attempt + 1));
-        continue;
+        // Timeouts and refused connections do not fix themselves in a second.
+        throw new Error("The preview provider did not answer in time.");
       }
-      if (response.status === 429 || response.status === 403 || response.status === 503) {
+      if (response.status === 403) {
+        throw new Error("The preview provider is blocking requests right now.");
+      }
+      if (response.status === 429 || response.status === 503) {
         await delay(1600 * (attempt + 1));
         continue;
       }
@@ -428,8 +462,8 @@ app.get("/external/search", async (req, res) => {
   if (!term) return jsonError(res, 400, "A search term is required.");
   const encoded = encodeURIComponent(term);
   const jobs = [
-    externalJson(`https://api.deezer.com/search?q=${encoded}&limit=10`, "https://www.deezer.com/").then(deezerTracks),
-    externalJson(`https://itunes.apple.com/search?term=${encoded}&limit=10&entity=song`, "https://music.apple.com/").then(itunesTracks),
+    externalJson(`${PROVIDER_BASE.deezer}/search?q=${encoded}&limit=10`, "https://www.deezer.com/").then(deezerTracks),
+    externalJson(`${PROVIDER_BASE.itunes}/search?term=${encoded}&limit=10&entity=song`, "https://music.apple.com/").then(itunesTracks),
   ];
   const settled = await Promise.allSettled(jobs);
   const tracks = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
@@ -454,13 +488,12 @@ function decodeEntities(value) {
 function normalizeText(value) {
   const base = decodeEntities(value)
     .toLowerCase()
-    .split("[")[0]
-    .split("(")[0]
-    .replace(/remastered/g, "")
-    .replace(/remaster/g, "")
-    .replace(/explicit/g, "")
-    .replace(/official/g, "")
-    .replace(/version/g, "");
+    // Drop bracketed asides anywhere in the title. Truncating at the first
+    // bracket broke titles like "(I Can't Get No) Satisfaction".
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b(remastered|remaster|explicit|official|original album|album version|single version|mono|stereo|version)\b/g, " ")
+    .replace(/\s+/g, " ");
   const cleaned = Array.from(base)
     .filter((character) => /[\p{L}\p{N}\s]/u.test(character))
     .join("");
@@ -506,6 +539,11 @@ async function spotifyPlaylistRefs(input) {
     : null;
   if (!entity || !Array.isArray(entity.trackList)) throw new Error("Spotify playlist has no track list.");
   const name = decodeEntities(entity.title || entity.name || "Imported playlist");
+  const cover_url =
+    entity.coverArt && Array.isArray(entity.coverArt.sources) && entity.coverArt.sources[0] && entity.coverArt.sources[0].url
+      ? String(entity.coverArt.sources[0].url)
+      : null;
+  const creator = entity.subtitle ? decodeEntities(String(entity.subtitle)) : null;
   const refs = entity.trackList
     .map((item) => ({
       title: decodeEntities(jsonString(item, "title")),
@@ -513,7 +551,7 @@ async function spotifyPlaylistRefs(input) {
       duration_ms: typeof item.duration === "number" ? item.duration : null,
     }))
     .filter((item) => item.title.length > 0);
-  return { name, refs };
+  return { name, refs, cover_url, creator };
 }
 
 function tapSedaTrack(raw) {
@@ -668,6 +706,12 @@ async function resolveImportedTrack(reference) {
   const queries = [combined];
   const bare = String(reference.title || "").trim();
   if (bare && !queries.includes(bare)) queries.push(bare);
+  // Version suffixes ("- Mono", "- Original Album Version") make exact queries
+  // miss on both providers, so ask once more with the cleaned title.
+  const relaxed = normalizeText(reference.title);
+  const relaxedCombined = [relaxed, artists[0] || ""].join(" ").trim();
+  if (relaxedCombined && !queries.includes(relaxedCombined)) queries.push(relaxedCombined);
+  if (relaxed && !queries.includes(relaxed)) queries.push(relaxed);
   for (const query of queries) {
     if (!query) continue;
     let candidates;
@@ -702,42 +746,46 @@ async function acquireImportedTrack(reference) {
   if (combined) queries.push(combined);
   const bare = String(reference.title || "").trim();
   if (bare && !queries.includes(bare)) queries.push(bare);
+  const relaxed = normalizeText(reference.title);
+  const relaxedCombined = [relaxed, artists[0] || ""].join(" ").trim();
+  if (relaxedCombined && !queries.includes(relaxedCombined)) queries.push(relaxedCombined);
+  if (relaxed && !queries.includes(relaxed)) queries.push(relaxed);
 
   for (const query of queries) {
     const cleaned = providerQuery(query);
     if (!cleaned) continue;
     // iTunes answers more playlist rows than Deezer in practice; ask it first,
-    // keep Deezer as a second opinion, and stop calling a provider that keeps
-    // failing instead of paying its retry cost on every row.
-    const providers = [
-      () =>
-        providerJson(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(cleaned)}&limit=8&entity=song`,
-          "https://music.apple.com/",
-        ).then(itunesTracks),
-    ];
-    if (Date.now() >= deezerCooldownUntil) {
-      providers.push(async () => {
-        try {
-          const tracks = await providerJson(
-            `https://api.deezer.com/search?q=${encodeURIComponent(cleaned)}&limit=8`,
+    // keep Deezer as a second opinion, and skip a provider that is cooling down
+    // instead of paying its timeout on every remaining row.
+    const providers = [];
+    if (providerReady("itunes")) {
+      providers.push({
+        name: "itunes",
+        load: () =>
+          providerJson(
+            `${PROVIDER_BASE.itunes}/search?term=${encodeURIComponent(cleaned)}&limit=8&entity=song`,
+            "https://music.apple.com/",
+          ).then(itunesTracks),
+      });
+    }
+    if (providerReady("deezer")) {
+      providers.push({
+        name: "deezer",
+        load: () =>
+          providerJson(
+            `${PROVIDER_BASE.deezer}/search?q=${encodeURIComponent(cleaned)}&limit=8`,
             "https://www.deezer.com/",
-          ).then(deezerTracks);
-          deezerFailures = 0;
-          return tracks;
-        } catch (error) {
-          deezerFailures += 1;
-          if (deezerFailures >= 2) deezerCooldownUntil = Date.now() + 10 * 60 * 1000;
-          throw error;
-        }
+          ).then(deezerTracks),
       });
     }
     let best = null;
     for (const provider of providers) {
       let candidates = [];
       try {
-        candidates = await provider();
+        candidates = await provider.load();
+        providerSucceeded(provider.name);
       } catch (error) {
+        providerFailed(provider.name);
         if (process.env.IMPORT_DEBUG) {
           console.log(`provider failed for "${cleaned}": ${error instanceof Error ? error.message : error}`);
         }
@@ -763,16 +811,15 @@ async function acquireImportedTrack(reference) {
   return null;
 }
 
-async function importPlaylist({ name, refs, limit, job }) {
+async function importPlaylist({ name, refs, limit, job, cover_url = null, creator = null }) {
   const all = refs;
-  const list = job && job.track > 0 ? all.slice(job.track, job.track + 1) : limit > 0 ? all.slice(0, limit) : all;
+  const list = job && job.track != null ? all.slice(job.track, job.track + 1) : limit > 0 ? all.slice(0, limit) : all;
   if (job) {
     job.phase = "matching";
     job.progress = { done: 0, total: list.length };
   }
   const matches = new Array(list.length).fill(null);
   let searchCursor = 0;
-  let searched = 0;
   const lanes = Array.from(
     { length: Math.min(IMPORT_SEARCH_LANES, Math.max(1, list.length)) },
     async () => {
@@ -785,8 +832,9 @@ async function importPlaylist({ name, refs, limit, job }) {
         } catch {
           matches[index] = null;
         }
-        searched += 1;
-        if (job) job.progress = { done: searched, total: list.length };
+        // Progress counts rows that are ready to play (catalogue matches), so it
+        // only moves forward when the preview pass takes over.
+        if (job) job.progress = { done: matches.filter(Boolean).length, total: list.length };
       }
     },
   );
@@ -796,12 +844,12 @@ async function importPlaylist({ name, refs, limit, job }) {
   // every row in turn.
   if (job) {
     job.phase = "acquiring";
-    job.progress = { done: matches.filter(Boolean).length, total: all.length };
+    job.progress = { done: matches.filter(Boolean).length, total: list.length };
   }
   const acquired = new Array(list.length).fill(null);
   let acquireIndex = 0;
   let acquiredCount = matches.filter(Boolean).length;
-  if (job) job.progress = { done: acquiredCount, total: all.length };
+  if (job) job.progress = { done: acquiredCount, total: list.length };
   const acquireTasks = Array.from(
     { length: Math.min(3, Math.max(1, list.length)) },
     async () => {
@@ -816,7 +864,7 @@ async function importPlaylist({ name, refs, limit, job }) {
           acquired[index] = null;
         }
         if (acquired[index]) acquiredCount += 1;
-        if (job) job.progress = { done: acquiredCount, total: all.length };
+        if (job) job.progress = { done: acquiredCount, total: list.length };
       }
     },
   );
@@ -830,14 +878,14 @@ async function importPlaylist({ name, refs, limit, job }) {
       seen.add(track.id);
       tracks.push(track);
     } else if (!track) {
-      unmatched.push({ ...list[index], index });
+      unmatched.push({ ...list[index], index: index + (job && job.track != null ? job.track : 0) });
     }
   }
-  const result = { name, tracks, unmatched, total: all.length };
+  const result = { name, tracks, unmatched, total: all.length, cover_url, creator };
   if (job) {
     job.status = "done";
     job.phase = "done";
-    job.progress = { done: tracks.length, total: all.length };
+    job.progress = { done: tracks.length, total: list.length };
     job.result = result;
   }
   return result;
@@ -884,7 +932,9 @@ function parseSoundcloudPage(page) {
     });
   }
   const name = String(data.title || data.name || "").trim() || "Imported playlist";
-  return { name, refs };
+  const cover_url = typeof data.artwork_url === "string" && data.artwork_url ? data.artwork_url : null;
+  const creator = data.user && data.user.username ? String(data.user.username) : null;
+  return { name, refs, cover_url, creator };
 }
 
 async function soundcloudPlaylistRefs(input) {
@@ -921,10 +971,10 @@ app.get("/spotify/import", async (req, res) => {
   const url = String(req.query.url || "").trim();
   if (!url) return jsonError(res, 400, "A Spotify playlist URL is required.");
   try {
-    const { name, refs } = await spotifyPlaylistRefs(url);
+    const { name, refs, cover_url, creator } = await spotifyPlaylistRefs(url);
     const limit = Number(req.query.limit) || 0;
-    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit });
-    return res.json({ name, source_url: url, tracks, unmatched, total, source: "spotify" });
+    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit, cover_url, creator });
+    return res.json({ name, source_url: url, tracks, unmatched, total, source: "spotify", cover_url, creator });
   } catch (error) {
     return jsonError(res, 502, error instanceof Error ? error.message : "Spotify import failed.");
   }
@@ -934,10 +984,10 @@ app.get("/soundcloud/import", async (req, res) => {
   const url = String(req.query.url || "").trim();
   if (!url) return jsonError(res, 400, "A SoundCloud playlist URL is required.");
   try {
-    const { name, refs } = await soundcloudPlaylistRefs(url);
+    const { name, refs, cover_url, creator } = await soundcloudPlaylistRefs(url);
     const limit = Number(req.query.limit) || 0;
-    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit });
-    return res.json({ name, source_url: url, tracks, unmatched, total, source: "soundcloud" });
+    const { tracks, unmatched, total } = await importPlaylist({ name, refs, limit, cover_url, creator });
+    return res.json({ name, source_url: url, tracks, unmatched, total, source: "soundcloud", cover_url, creator });
   } catch (error) {
     return jsonError(res, 502, error instanceof Error ? error.message : "SoundCloud import failed.");
   }
@@ -949,7 +999,7 @@ app.post("/import/jobs", (req, res) => {
   const provider = String(req.body?.provider || "").trim().toLowerCase();
   const url = String(req.body?.url || "").trim();
   const limit = Number(req.body?.limit) || 0;
-  const track = Number(req.body?.track) || 0;
+  const track = Number.isInteger(req.body?.track) && req.body.track >= 0 ? req.body.track : null;
   if (provider !== "spotify" && provider !== "soundcloud") {
     return jsonError(res, 400, "provider must be \"spotify\" or \"soundcloud\".");
   }

@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "tapseda-player"
 version = "0.1.4"
 description = "Cross-platform Persian music player that reads TapSeda's public JSON endpoints."

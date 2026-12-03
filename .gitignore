@@ -16,9 +16,18 @@ server/node_modules/
 *.aab
 *.idsig
 dist-android/
+dist-review/
 src-tauri/keystore/
 design-sheet/
 design-sheet.png
 release/
 design-sheet.html
 design-review/
+
+# review package: screenshots, logs and the produced ZIP stay local
+review/screenshots/
+review/*.zip
+review/qa-*.json
+review/qa-*.jsonl
+review/verify-*.json
+review/verify-*.png

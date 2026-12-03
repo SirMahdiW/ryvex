@@ -108,6 +108,8 @@ export interface PlaylistImport {
   unmatched: SpotifyRef[];
   total: number;
   source?: string;
+  cover_url?: string | null;
+  creator?: string | null;
 }
 
 export interface Playlist {
@@ -153,6 +155,8 @@ export interface ImportState {
   result: PlaylistImport | null;
   error: string | null;
   jobId: string | null;
+  /** Playlist created by the last successful import, for retry recovery. */
+  playlistId: string | null;
   phase: ImportPhase;
   progress: ImportProgress;
 }
@@ -228,6 +232,8 @@ export interface AppData {
   removeFromPlaylist: (id: string, trackId: number) => void;
   setImportUrl: (url: string) => void;
   runImport: (url?: string) => void;
+  /** Append a track recovered by a row retry to the imported playlist. */
+  addImportedTrack: (track: Track) => void;
 }
 
 export function trackCover(track: Track, size: "thumbnail" | "medium" | "large" = "medium"): string | null {

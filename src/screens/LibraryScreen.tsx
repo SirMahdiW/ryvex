@@ -82,7 +82,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
 
       <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <div
-          className={`glass-panel flex flex-col items-start gap-4 p-6 transition-colors ${dragging ? "border-accent" : ""}`}
+          className={`glass-panel flex min-w-0 flex-col items-start gap-4 p-6 transition-colors ${dragging ? "border-accent" : ""}`}
           onDragOver={(event) => {
             event.preventDefault();
             setDragging(true);

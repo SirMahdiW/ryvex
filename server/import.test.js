@@ -102,3 +102,21 @@ test("rejects karaoke and backing-track uploads that reuse the title", () => {
   const karaoke = track('Suzuki (from "GTAVI, The Album") [Karaoke Version Originally Performed by Fuerza Regida]', "Backing Business", 200);
   assert.equal(matchScore(reference, karaoke), 0);
 });
+
+test("matches a title that starts with a parenthesised phrase", () => {
+  const reference = {
+    title: "(I Can't Get No) Satisfaction - Mono",
+    artist: "The Rolling Stones",
+    duration_ms: 223000,
+  };
+  assert.ok(matchScore(reference, track("Satisfaction", "The Rolling Stones", 223)) >= 0.9);
+});
+
+test("matches an original album version suffix", () => {
+  const reference = {
+    title: "Behind Blue Eyes - Original Album Version",
+    artist: "The Who",
+    duration_ms: 223000,
+  };
+  assert.ok(matchScore(reference, track("Behind Blue Eyes", "The Who", 223)) >= 0.9);
+});

@@ -176,6 +176,9 @@ pub struct SpotifyRef {
     pub artist: String,
     #[serde(default)]
     pub duration_ms: Option<i64>,
+    /// Position in the source playlist, used to retry a single unmatched row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -188,6 +191,10 @@ pub struct PlaylistImport {
     pub total: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,8 +211,9 @@ pub struct ImportJob {
     pub progress: ImportProgress,
     pub result: Option<PlaylistImport>,
     pub error: Option<String>,
-    #[serde(default)]
-    pub track: usize,
+    /// When set, the job only retries this single playlist row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
