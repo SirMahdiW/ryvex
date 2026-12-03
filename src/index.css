@@ -1221,9 +1221,7 @@ input,
    Shared by Windows, Web and Android. All interaction/data logic
    remains in the existing React components and contexts.
    ============================================================ */
-:root,
-:root[data-theme="obsidian"],
-:root[data-theme="aurora"] {
+:root {
   --ink-0: #090b09;
   --ink-1: #0e110e;
   --ink-2: #151a14;
