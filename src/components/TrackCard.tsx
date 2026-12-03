@@ -23,7 +23,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
   const liked = isFavorite(track.id);
 
   return (
-    <div className="card group min-w-0">
+    <div className="card group min-w-0" data-active={active}>
       <div className="art-frame relative aspect-square w-full">
         <button type="button" onClick={onPlay} className="absolute inset-0 z-10" aria-label={`Play ${track.title}`} />
         {cover && !broken ? (
@@ -40,8 +40,14 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
           </div>
         )}
 
-        <span
-          className={`play-fab absolute bottom-2.5 right-2.5 z-20 transition-all duration-200 ease-out ${
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onPlay();
+          }}
+          aria-label={active && playing ? `Pause ${track.title}` : `Play ${track.title}`}
+          className={`play-fab absolute bottom-2.5 right-2.5 z-20 flex items-center justify-center rounded-full transition-all duration-200 ease-out ${
             compact ? "h-9 w-9" : "h-10 w-10"
           } ${active ? "opacity-100" : "translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}
         >
@@ -50,7 +56,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
           ) : (
             <Play size={compact ? 14 : 15} fill="currentColor" className="translate-x-[1px]" />
           )}
-        </span>
+        </button>
 
         <button
           type="button"
@@ -58,7 +64,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
             event.stopPropagation();
             toggleFavorite(track);
           }}
-          className={`absolute left-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
+          className={`absolute left-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm track-card-favorite transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
           aria-label={liked ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
         >
           <Heart size={13} fill={liked ? "currentColor" : "none"} className={liked ? "text-accent-2" : ""} />
