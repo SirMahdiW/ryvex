@@ -143,14 +143,14 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
 
   if (mobile) {
     return (
-      <div className="relative flex h-full flex-col overflow-hidden bg-ink-0">
+      <div className="now-playing-mobile relative flex h-full flex-col overflow-hidden bg-ink-0">
         <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-30" aria-hidden="true">
           {backdrop ? <img src={backdrop} alt="" className="h-full w-full scale-125 object-cover blur-[64px]" /> : null}
           <div className="absolute inset-0 bg-gradient-to-b from-ink-0/40 via-ink-0/85 to-ink-0" />
         </div>
 
         <div className="safe-top relative z-10" />
-        <div className="relative z-10 flex items-center justify-between px-3 py-2">
+        <div className="now-playing-mobile-header relative z-10 flex items-center justify-between px-3 py-2">
           <button type="button" className="icon-button mobile-touch" onClick={onClose ?? (() => navigate("home"))} aria-label="Close player">
             <ChevronDown size={24} strokeWidth={1.8} />
           </button>
@@ -163,11 +163,11 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           </button>
         </div>
 
-        <div className="app-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-6 pb-8">
+        <div className="now-playing-mobile-content app-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-6 pb-8">
           {errorBanner}
 
           <div className="mx-auto mt-3 w-full max-w-[340px]">
-            <Cover track={currentTrack} size="large" className="aspect-square w-full shadow-[0_28px_60px_-30px_rgba(0,0,0,0.95)]" rounded="rounded-[18px]" />
+            <Cover track={currentTrack} size="large" className="now-playing-cover aspect-square w-full shadow-[0_28px_60px_-30px_rgba(0,0,0,0.95)]" rounded="rounded-[18px]" />
           </div>
 
           <div className="mt-6 flex items-start gap-3">
@@ -252,7 +252,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
   }
 
   return (
-    <div className="screen-enter relative">
+    <div className="now-playing-screen screen-enter relative">
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]" aria-hidden="true">
         {backdrop ? (
           <img src={backdrop} alt="" className="h-full w-full scale-110 object-cover blur-3xl" />
@@ -283,12 +283,12 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
 
         {errorBanner}
 
-        <div className="grid gap-10 lg:grid-cols-[minmax(300px,400px)_1fr]">
-          <div className="w-full max-w-[400px]">
+        <div className="now-playing-grid grid gap-10 lg:grid-cols-[minmax(300px,400px)_1fr]">
+          <div className="now-playing-art-column w-full max-w-[400px]">
             <Cover
               track={currentTrack}
               size="large"
-              className={`aspect-square w-full ${isPlaying ? "jalebi-cover" : ""}`}
+              className={`now-playing-cover aspect-square w-full ${isPlaying ? "jalebi-cover" : ""}`}
               rounded="rounded-[18px]"
             />
             <div className="mt-5 flex items-start justify-between gap-3">
@@ -349,7 +349,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           </div>
 
           <div className="space-y-4">
-            <section className="rounded-[14px] border border-border-subtle bg-ink-2 p-4">
+            <section className="now-playing-panel rounded-[14px] border border-border-subtle bg-ink-2 p-4">
               <div className="mb-2 flex items-center justify-between">
                 <p className="kicker">Up next</p>
                 <button type="button" className="text-[11.5px] text-text-secondary transition-colors hover:text-text-primary" onClick={() => navigate("queue")}>
@@ -402,7 +402,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               </div>
             </section>
 
-            <div className="flex items-center justify-between rounded-[12px] border border-border-subtle px-4 py-3 text-[11.5px] text-text-secondary">
+            <div className="now-playing-queue-meta flex items-center justify-between rounded-[12px] border border-border-subtle px-4 py-3 text-[11.5px] text-text-secondary">
               <span>
                 {queue.length} in queue · {formatLongTime(queue.reduce((sum, track) => sum + trackDuration(track), 0))}
               </span>
