@@ -34,10 +34,10 @@ export default function WebHeader({ data }: { data: AppData }) {
     <header className="web-header">
       <div className="web-wrap flex h-full items-center gap-6">
         <button type="button" className="flex shrink-0 items-center gap-2.5" onClick={() => navigate("home")} aria-label="SirW music home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-accent text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black">
             <BrandMark size={19} />
           </span>
-          <span className="text-[14px] font-semibold tracking-[-0.02em]">SirW music</span>
+          <span className="text-[15px] font-extrabold tracking-[-0.02em]">SirW music</span>
         </button>
 
         <nav className="hidden items-center gap-5 lg:flex" aria-label="Primary">
@@ -45,7 +45,7 @@ export default function WebHeader({ data }: { data: AppData }) {
             <button
               key={link.view}
               type="button"
-              className={`text-[12.5px] transition-colors ${view === link.view ? "text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
+              className={`text-[13px] font-bold transition-colors ${view === link.view ? "text-text-primary" : "text-text-secondary hover:text-text-primary"}`}
               onClick={() => navigate(link.view)}
               aria-current={view === link.view ? "page" : undefined}
             >
@@ -68,7 +68,7 @@ export default function WebHeader({ data }: { data: AppData }) {
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0">
-          <button type="button" className="btn btn-ghost hidden sm:inline-flex" onClick={() => navigate("premium")}>
+          <button type="button" className="btn hidden h-9 px-4 text-[12.5px] sm:inline-flex" onClick={() => navigate("premium")}>
             <Sparkles size={14} /> Go premium
           </button>
           <button
@@ -78,11 +78,11 @@ export default function WebHeader({ data }: { data: AppData }) {
             aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
           >
             <Bell size={16} />
-            {unreadCount > 0 ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent-2" /> : null}
+            {unreadCount > 0 ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" /> : null}
           </button>
           <button
             type="button"
-            className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+            className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-bold text-black"
             style={{ background: gradientFor(profile.email) }}
             onClick={() => navigate("profile")}
             aria-label="Open profile"

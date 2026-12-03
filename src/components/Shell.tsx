@@ -29,7 +29,7 @@ function DesktopShell({ data }: { data: AppData }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <DesktopTopBar data={data} />
           <div className="flex min-h-0 flex-1">
-            <main className="app-scroll min-w-0 flex-1 overflow-y-auto px-6 py-6 xl:px-8">
+            <main className="app-scroll min-w-0 flex-1 overflow-y-auto rounded-lg bg-ink-1 px-6 py-6 xl:px-8">
               <div className="mx-auto w-full max-w-[1180px]">
                 <ErrorBanner data={data} />
                 <ScreenRouter data={data} />

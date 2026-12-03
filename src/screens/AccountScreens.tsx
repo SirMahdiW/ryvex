@@ -195,7 +195,7 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
 }
 
 const THEMES: Array<{ id: Settings["theme"]; name: string; hint: string; colors: [string, string] }> = [
-  { id: "violet", name: "Neon violet", hint: "Purple and magenta glass", colors: ["#a855f7", "#ec4899"] },
+  { id: "violet", name: "Signature green", hint: "Black and vivid green", colors: ["#1ed760", "#121212"] },
   { id: "obsidian", name: "Obsidian", hint: "Indigo and cyan", colors: ["#6366f1", "#22d3ee"] },
   { id: "aurora", name: "Aurora rose", hint: "Rose and amber", colors: ["#f472b6", "#fb923c"] },
 ];

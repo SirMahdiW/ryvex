@@ -128,7 +128,7 @@ export function PremiumScreen() {
               className={`glass-panel relative flex flex-col p-6 ${plan.featured ? "border-accent/40" : ""}`}
             >
               {plan.featured ? (
-                <span className="absolute -top-3 left-6 badge bg-accent text-white">Most popular</span>
+                <span className="absolute -top-3 left-6 badge bg-accent text-black">Most popular</span>
               ) : null}
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-hover">
                 <plan.icon size={20} />

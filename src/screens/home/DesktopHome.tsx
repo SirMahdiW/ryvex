@@ -1,4 +1,4 @@
-import { ArrowRight, AudioLines, Compass, Pause, Play, TrendingUp } from "lucide-react";
+import { ArrowRight, Pause, Play, TrendingUp } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { useUser } from "../../context/UserContext";
 import TrackCard from "../../components/TrackCard";
@@ -6,23 +6,21 @@ import TrackRow from "../../components/TrackRow";
 import { Cover, SectionHeading } from "../../components/ui";
 import { gradientFor, initials } from "../../lib/format";
 import type { AppData } from "../../types";
-import { artistImage, formatTime } from "../../types";
+import { artistImage } from "../../types";
 import { useHomeData } from "./useHomeData";
 
 /**
  * Windows desktop Home.
  *
- * Reads like an application workspace rather than a landing page: one strong
- * editorial feature, a dense two-column continue list, then browsable grids.
- * The persistent rail on the right owns "now playing", so this column never
- * duplicates it.
+ * Spotify-shaped: a greeting with a six-tile shortcut grid, then dense shelves
+ * of artwork cards. The persistent rail on the right owns "now playing", so this
+ * column never duplicates it.
  */
 export default function DesktopHome({ data }: { data: AppData }) {
   const { navigate } = useNav();
   const { favorites, downloads } = useUser();
   const {
     featured,
-    featuredActive,
     isPlaying,
     currentTrack,
     trending,
@@ -32,96 +30,67 @@ export default function DesktopHome({ data }: { data: AppData }) {
     playTrack,
   } = useHomeData(data);
 
+  const quickTracks = [featured, ...data.hotTracks].filter((track): track is NonNullable<typeof featured> => Boolean(track)).slice(0, 6);
+
   return (
     <div className="screen-enter space-y-11">
-      <section className="relative overflow-hidden rounded-[20px] border border-border-subtle bg-ink-2">
-        <div
-          className="pointer-events-none absolute -left-24 -top-24 h-[340px] w-[340px] rounded-full opacity-50 blur-[90px]"
-          style={{ background: "radial-gradient(circle, var(--accent-glow), transparent 70%)" }}
-          aria-hidden="true"
-        />
-        <div className="relative grid gap-8 p-7 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-center xl:p-8">
-          <div className="min-w-0">
-            <p className="kicker">Featured this week</p>
-            <h1 className="mt-3 text-[40px] font-semibold leading-[0.98] tracking-[-0.045em] xl:text-[46px]">
-              {featured ? featured.title : "Your catalogue, in focus"}
-            </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-text-secondary">
-              {featured ? (
-                <>
-                  <button
-                    type="button"
-                    className="font-medium text-text-primary transition-colors hover:text-accent-hover"
-                    onClick={() => navigate("artist", featured.artist.slug)}
-                  >
-                    {featured.artist.name}
-                  </button>
-                  <span className="h-1 w-1 rounded-full bg-text-muted" aria-hidden="true" />
-                  <span className="font-mono text-[11.5px]">{formatTime(featured.duration_seconds ?? 0)}</span>
-                  <span className="h-1 w-1 rounded-full bg-text-muted" aria-hidden="true" />
-                  <span>{featured.is_preview ? "Preview stream" : "Full stream"}</span>
-                </>
-              ) : (
-                <span>Loading the catalogue…</span>
-              )}
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center gap-2.5">
-              <button type="button" className="btn btn-primary btn-lg" onClick={playFeatured} disabled={!featured}>
-                {featuredActive && isPlaying ? (
-                  <Pause size={15} fill="currentColor" />
-                ) : (
-                  <Play size={15} fill="currentColor" />
-                )}
-                {featuredActive && isPlaying ? "Pause" : "Play"}
-              </button>
-              <button type="button" className="btn btn-lg" onClick={() => navigate("browse")}>
-                <Compass size={15} /> Browse catalogue
-              </button>
-              <button type="button" className="btn btn-ghost btn-lg" onClick={() => navigate("equalizer")}>
-                <AudioLines size={15} /> Equalizer
-              </button>
-            </div>
-
-            <dl className="mt-8 flex flex-wrap gap-x-9 gap-y-4">
-              {[
-                { label: "Hot tracks", value: data.hotTracks.length.toLocaleString() },
-                { label: "Genres", value: String(data.categories.length) },
-                { label: "Favorites", value: String(favorites.length) },
-                { label: "Offline", value: String(downloads.filter((item) => item.status === "done").length) },
-              ].map((stat) => (
-                <div key={stat.label}>
-                  <dt className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-text-muted">{stat.label}</dt>
-                  <dd className="mt-1 font-mono text-[15px] tabular-nums text-text-primary">{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          {featured ? (
-            <div className="relative hidden justify-self-end xl:block">
-              <div
-                className="absolute -inset-6 rounded-[30px] opacity-60 blur-[46px]"
-                style={{ background: "radial-gradient(circle, var(--accent-glow), transparent 72%)" }}
-                aria-hidden="true"
-              />
-              <button
-                type="button"
-                className="relative block"
-                onClick={() => navigate("album", featured.slug)}
-                aria-label={`Open ${featured.title}`}
-              >
-                <Cover
-                  track={featured}
-                  size="large"
-                  className="h-[248px] w-[248px]"
-                  rounded="rounded-[16px]"
-                  alt={`${featured.title} artwork`}
-                />
-              </button>
-            </div>
-          ) : null}
+      <section>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-[30px] font-extrabold leading-none tracking-[-0.03em]">Good evening</h1>
+          <button type="button" className="text-[12px] font-bold text-text-secondary transition-colors hover:text-text-primary" onClick={() => navigate("browse")}>
+            Browse all
+          </button>
         </div>
+
+        {quickTracks.length > 0 ? (
+          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {quickTracks.map((track) => {
+              const isCurrent = currentTrack?.id === track.id;
+              const playingNow = isCurrent && isPlaying;
+              return (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => (track.id === featured?.id ? playFeatured() : playTrack(track, quickTracks))}
+                  className="group relative flex items-center gap-4 overflow-hidden rounded-[4px] bg-white/[0.07] pr-3 text-left transition-colors duration-150 hover:bg-white/[0.14]"
+                >
+                  <Cover
+                    track={track}
+                    size="medium"
+                    className="h-[76px] w-[76px] shrink-0"
+                    rounded="rounded-none"
+                    alt={`${track.title} artwork`}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold text-text-primary">{track.title}</span>
+                  <span
+                    className={`play-fab flex h-10 w-10 shrink-0 items-center justify-center shadow-lg transition-all duration-150 ${
+                      isCurrent ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {playingNow ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="translate-x-[1px]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-5 text-[13px] text-text-secondary">Loading the catalogue…</p>
+        )}
+
+        <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-border-subtle pt-4">
+          {[
+            { label: "Hot tracks", value: data.hotTracks.length.toLocaleString() },
+            { label: "Genres", value: String(data.categories.length) },
+            { label: "Favorites", value: String(favorites.length) },
+            { label: "Offline", value: String(downloads.filter((item) => item.status === "done").length) },
+          ].map((stat) => (
+            <div key={stat.label}>
+              <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{stat.label}</dt>
+              <dd className="mt-1 font-mono text-[14px] tabular-nums text-text-primary">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {recent.length > 0 ? (

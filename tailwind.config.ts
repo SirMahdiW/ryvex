@@ -55,8 +55,8 @@ export default {
         mono: ["Geist Mono", "ui-monospace", "monospace"],
       },
       borderRadius: {
-        xl: "18px",
-        "2xl": "20px",
+        xl: "8px",
+        "2xl": "12px",
       },
       boxShadow: {
         glow: "0 0 0 4px var(--accent-soft)",

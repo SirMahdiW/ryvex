@@ -37,7 +37,7 @@ export default function MobileHome({ data }: { data: AppData }) {
     <div className="screen-enter space-y-7">
       <header>
         <p className="text-[11px] uppercase tracking-[0.16em] text-text-muted">{greeting()}</p>
-        <h1 className="mt-1 text-[27px] font-semibold leading-[1.06] tracking-[-0.04em]">Listen tonight</h1>
+        <h1 className="mt-1 text-[28px] font-extrabold leading-[1.06] tracking-[-0.03em]">Listen tonight</h1>
       </header>
 
       {featured ? (
@@ -95,7 +95,7 @@ export default function MobileHome({ data }: { data: AppData }) {
       {recent.length > 0 ? (
         <section>
           <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-[17px] font-semibold tracking-[-0.03em]">Jump back in</h2>
+            <h2 className="text-[19px] font-bold tracking-[-0.02em]">Jump back in</h2>
             <button type="button" className="text-[11.5px] text-text-muted" onClick={() => navigate("history")}>
               History
             </button>
@@ -118,7 +118,7 @@ export default function MobileHome({ data }: { data: AppData }) {
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-[17px] font-semibold tracking-[-0.03em]">Trending now</h2>
+          <h2 className="text-[19px] font-bold tracking-[-0.02em]">Trending now</h2>
           <button type="button" className="inline-flex items-center gap-1 text-[11.5px] text-text-muted" onClick={() => navigate("browse")}>
             See all <ArrowRight size={12} />
           </button>
@@ -147,7 +147,7 @@ export default function MobileHome({ data }: { data: AppData }) {
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-[17px] font-semibold tracking-[-0.03em]">Genres</h2>
+          <h2 className="text-[19px] font-bold tracking-[-0.02em]">Genres</h2>
           <button type="button" className="text-[11.5px] text-text-muted" onClick={() => navigate("categories")}>
             All
           </button>
@@ -172,7 +172,7 @@ export default function MobileHome({ data }: { data: AppData }) {
       {trending.length > 0 ? (
         <section>
           <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-[17px] font-semibold tracking-[-0.03em]">Artists</h2>
+            <h2 className="text-[19px] font-bold tracking-[-0.02em]">Artists</h2>
             <span className="inline-flex items-center gap-1 text-[11.5px] text-text-muted">
               <Sparkles size={11} /> Rising
             </span>

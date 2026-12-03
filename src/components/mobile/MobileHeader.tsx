@@ -31,12 +31,11 @@ export default function MobileHeader() {
   const { view, navigate, back, canBack } = useNav();
   const { unreadCount, profile } = useUser();
   const title = LABELS[view] ?? "SirW music";
-  const root = view === "home";
 
   return (
     <header className="mobile-header safe-top">
       <div className="flex h-14 items-center gap-1 px-2">
-        {canBack && !root ? (
+        {canBack ? (
           <button
             type="button"
             className="icon-button mobile-touch -ml-1"
@@ -46,18 +45,13 @@ export default function MobileHeader() {
             <ChevronLeft size={22} strokeWidth={1.9} />
           </button>
         ) : (
-          <span className="ml-1 flex h-8 w-8 items-center justify-center rounded-[10px] bg-accent text-white">
+          <span className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black">
             <BrandMark size={19} />
           </span>
         )}
 
         <div className="min-w-0 flex-1 px-2">
-          <p className="truncate text-[16px] font-semibold tracking-[-0.025em]">{title}</p>
-          {root ? (
-            <p className="truncate text-[10px] uppercase tracking-[0.16em] text-text-muted">
-              Pocket player
-            </p>
-          ) : null}
+          <p className="truncate text-[20px] font-extrabold tracking-[-0.02em]">{title}</p>
         </div>
 
         <button
@@ -76,7 +70,7 @@ export default function MobileHeader() {
         >
           <Bell size={19} strokeWidth={1.8} />
           {unreadCount > 0 ? (
-            <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-accent-2" />
+            <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-accent" />
           ) : null}
         </button>
         <button
@@ -86,7 +80,7 @@ export default function MobileHeader() {
           aria-label="Profile"
         >
           <span
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-1 ring-white/15"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-bold text-black"
             style={{ background: gradientFor(profile.email) }}
           >
             {initials(profile.name)}

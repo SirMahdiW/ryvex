@@ -38,7 +38,7 @@ export default function WebHome({ data }: { data: AppData }) {
     <div className="screen-enter">
       <section
         className="relative pb-14 pt-8 sm:pb-20 sm:pt-14"
-        style={{ background: "radial-gradient(120% 68% at 50% 0%, rgba(199, 243, 107, 0.13), transparent 68%)" }}
+        style={{ background: "radial-gradient(120% 68% at 50% 0%, rgba(30, 215, 96, 0.14), transparent 68%)" }}
       >
         <div className="relative grid items-center gap-14 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="min-w-0">

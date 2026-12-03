@@ -67,7 +67,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
           className={`absolute left-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm track-card-favorite transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
           aria-label={liked ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
         >
-          <Heart size={13} fill={liked ? "currentColor" : "none"} className={liked ? "text-accent-2" : ""} />
+          <Heart size={13} fill={liked ? "currentColor" : "none"} className={liked ? "text-accent" : ""} />
         </button>
 
         {track.is_preview && settings.showExplicit ? (
@@ -77,14 +77,14 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
         ) : null}
       </div>
 
-      <div className="mt-2.5 min-w-0">
-        <p className={`flex items-center gap-1.5 truncate font-medium text-text-primary ${compact ? "text-[12.5px]" : "text-[13px]"}`}>
-          {liked ? <Heart size={11} className="shrink-0 text-accent-hover" fill="currentColor" aria-label="In favorites" /> : null}
+      <div className="mt-3 min-w-0">
+        <p className={`flex items-center gap-1.5 truncate font-bold text-text-primary ${compact ? "text-[13px]" : "text-[14.5px]"}`}>
+          {liked ? <Heart size={11} className="shrink-0 text-accent" fill="currentColor" aria-label="In favorites" /> : null}
           <span className="truncate">{track.title}</span>
         </p>
-        <div className="mt-0.5 flex items-baseline gap-1.5">
-          <p className="min-w-0 flex-1 truncate text-[11.5px] text-text-secondary">{artistName(track)}</p>
-          <span className="shrink-0 font-mono text-[10px] tabular-nums text-text-muted">{formatTime(trackDuration(track))}</span>
+        <div className="mt-1 flex items-baseline gap-1.5">
+          <p className="min-w-0 flex-1 truncate text-[12px] text-text-secondary">{artistName(track)}</p>
+          <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-text-muted">{formatTime(trackDuration(track))}</span>
         </div>
       </div>
     </div>

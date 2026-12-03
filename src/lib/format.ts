@@ -3,12 +3,12 @@
  * Muted, low-noise variations keep missing covers inside the brand.
  */
 export const GRADIENTS = [
-  "linear-gradient(140deg, #182017 0%, #789b3b 100%)",
-  "linear-gradient(140deg, #101510 0%, #536d2e 100%)",
-  "linear-gradient(140deg, #26311f 0%, #a1c85a 100%)",
-  "linear-gradient(140deg, #171d17 0%, #667c3e 100%)",
-  "linear-gradient(140deg, #20271b 0%, #c7f36b 100%)",
-  "linear-gradient(140deg, #0d110e 0%, #39482c 100%)",
+  "linear-gradient(140deg, #1f1f1f 0%, #1ed760 100%)",
+  "linear-gradient(140deg, #121212 0%, #12833a 100%)",
+  "linear-gradient(140deg, #282828 0%, #1ed760 100%)",
+  "linear-gradient(140deg, #191919 0%, #0f6b32 100%)",
+  "linear-gradient(140deg, #1f1f1f 0%, #1db954 100%)",
+  "linear-gradient(140deg, #0d0d0d 0%, #17a94a 100%)",
 ];
 
 export function gradientFor(seed: string | number): string {
