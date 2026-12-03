@@ -9,7 +9,7 @@
    ============================================================ */
 
 :root {
-  /* ink scale — deep black through midnight purple */
+  /* graphite scale — deep black through warm charcoal */
   --ink-0: #090b09;
   --ink-1: #0e110e;
   --ink-2: #151a14;
@@ -33,7 +33,7 @@
   --text-secondary: #a9b09f;
   --text-muted: #737d6d;
 
-  /* one controlled violet family */
+  /* one controlled lime accent family */
   --accent: #c7f36b;
   --accent-2: #a9d94f;
   --accent-hover: #dcff8c;
