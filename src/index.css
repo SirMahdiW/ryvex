@@ -10,11 +10,11 @@
 
 :root {
   /* ink scale — deep black through midnight purple */
-  --ink-0: #050409;
-  --ink-1: #08060f;
-  --ink-2: #0c0917;
-  --ink-3: #120e20;
-  --ink-4: #191329;
+  --ink-0: #090b09;
+  --ink-1: #0e110e;
+  --ink-2: #151a14;
+  --ink-3: #1c2319;
+  --ink-4: #252d20;
 
   --bg-base: var(--ink-0);
   --bg-surface: var(--ink-1);
@@ -23,24 +23,24 @@
   --bg-deep: #030207;
 
   /* hairlines, never thick borders */
-  --line: rgba(255, 255, 255, 0.065);
-  --line-strong: rgba(255, 255, 255, 0.13);
+  --line: rgba(221, 239, 195, 0.085);
+  --line-strong: rgba(221, 239, 195, 0.18);
   --border-subtle: var(--line);
   --border-strong: rgba(167, 139, 250, 0.4);
 
   /* text */
-  --text-primary: #f5f2fb;
-  --text-secondary: #a9a0bf;
-  --text-muted: #746c8b;
+  --text-primary: #f2f4ed;
+  --text-secondary: #a9b09f;
+  --text-muted: #737d6d;
 
   /* one controlled violet family */
-  --accent: #8b5cf6;
-  --accent-2: #c084fc;
-  --accent-hover: #a78bfa;
-  --accent-soft: rgba(139, 92, 246, 0.14);
-  --accent-glow: rgba(139, 92, 246, 0.38);
-  --accent-contrast: #ffffff;
-  --accent-ink: #1a0f33;
+  --accent: #c7f36b;
+  --accent-2: #a9d94f;
+  --accent-hover: #dcff8c;
+  --accent-soft: rgba(199, 243, 107, 0.13);
+  --accent-glow: rgba(199, 243, 107, 0.26);
+  --accent-contrast: #11150b;
+  --accent-ink: #11150b;
 
   --success: #4ade80;
   --danger: #f87171;
@@ -1063,5 +1063,110 @@ input,
 
   .jalebi-bars-active > span {
     transform: scaleY(0.7);
+  }
+}
+
+
+/* ============================================================
+   TAPSEDA REDESIGN — GRAPHITE / LIME
+   Focused visual layer: preserve existing components and behavior.
+   ============================================================ */
+:root {
+  --bg-deep: #070907;
+  --radius-xs: 7px;
+  --radius-sm: 10px;
+  --radius-md: 15px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-card: 15px;
+  --shadow-card: 0 18px 48px -32px rgba(0, 0, 0, 0.92);
+  --shadow-pop: 0 28px 80px -38px rgba(0, 0, 0, 0.96);
+}
+.btn-primary,
+.play-fab,
+.bg-accent {
+  color: var(--accent-ink) !important;
+}
+.btn-primary:hover,
+.play-fab:hover {
+  color: var(--accent-ink) !important;
+}
+.badge,
+.badge:not(.badge-neutral) {
+  border-color: rgba(199, 243, 107, 0.18);
+}
+.app-sidebar,
+.app-rail {
+  background: #0c0f0c;
+}
+.app-topbar,
+.app-player,
+.web-header,
+.web-player,
+.mobile-header,
+.mobile-tabbar {
+  background-color: rgba(10, 13, 10, 0.94);
+}
+.app-sidebar,
+.app-rail,
+.app-topbar,
+.app-player,
+.web-header,
+.web-player,
+.mobile-header,
+.mobile-tabbar {
+  border-color: rgba(221, 239, 195, 0.085);
+}
+.nav-row[data-active="true"] {
+  background: rgba(199, 243, 107, 0.085);
+}
+.nav-row[data-active="true"]::before {
+  width: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 16px var(--accent-glow);
+}
+.nav-row[data-active="true"] svg,
+.icon-button[data-active="true"],
+.jalebi-bars > span,
+.progress-fill {
+  color: var(--accent);
+}
+.search-pill:focus {
+  border-color: rgba(199, 243, 107, 0.45);
+}
+.card .art-frame {
+  border-radius: 13px;
+}
+.track-row {
+  border: 1px solid transparent;
+}
+.track-row:hover,
+.track-row[data-active="true"] {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(221, 239, 195, 0.09);
+}
+.ambient-glow {
+  background:
+    radial-gradient(900px 520px at 18% -8%, rgba(199, 243, 107, 0.085), transparent 62%),
+    radial-gradient(760px 460px at 96% 4%, rgba(169, 217, 79, 0.035), transparent 60%);
+}
+.jalebi-aurora {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(199, 243, 107, 0.09), transparent 40%),
+    radial-gradient(circle at 88% 82%, rgba(169, 217, 79, 0.035), transparent 44%);
+}
+:focus-visible {
+  outline-color: var(--accent);
+}
+@media (max-width: 767px) {
+  .mobile-header {
+    background: rgba(10, 13, 10, 0.97);
+  }
+  .mobile-tabbar {
+    background: rgba(10, 13, 10, 0.97);
+  }
+  .mobile-touch {
+    min-width: 46px;
+    min-height: 46px;
   }
 }
