@@ -83,7 +83,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-start gap-5 rounded-[16px] border border-dashed border-border-subtle px-6 py-10 sm:items-center sm:text-center">
+    <div className="empty-state flex flex-col items-start gap-5 rounded-[16px] border border-dashed border-border-subtle px-6 py-10 sm:items-center sm:text-center">
       <span className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-border-subtle bg-white/[0.03] text-text-secondary">
         <Icon size={20} strokeWidth={1.5} />
       </span>
@@ -110,11 +110,11 @@ export function ScreenHeader({
   const platform = usePlatform();
   const size = platform === "web" ? "text-[34px] sm:text-[40px]" : platform === "desktop" ? "text-[28px]" : "text-[26px]";
   return (
-    <div className={`mb-6 flex flex-wrap items-end justify-between gap-4 ${platform === "web" ? "mb-9" : ""}`}>
+    <div className={`screen-header mb-6 flex flex-wrap items-end justify-between gap-4 ${platform === "web" ? "mb-9" : ""}`}>
       <div className="min-w-0">
         {eyebrow ? <p className="kicker mb-2">{eyebrow}</p> : null}
-        <h1 className={`${size} font-semibold leading-[1.02] tracking-[-0.04em]`}>{title}</h1>
-        {subtitle ? <p className="mt-2.5 max-w-[620px] text-[13px] leading-relaxed text-text-secondary">{subtitle}</p> : null}
+        <h1 className={`screen-title ${size} font-semibold leading-[1.02] tracking-[-0.04em]`}>{title}</h1>
+        {subtitle ? <p className="screen-subtitle mt-2.5 max-w-[620px] text-[13px] leading-relaxed text-text-secondary">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -131,7 +131,7 @@ export function SectionHeading({
   hint?: string;
 }) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-4">
+    <div className="section-heading mb-4 flex items-end justify-between gap-4">
       <div className="min-w-0">
         <h2 className="section-title">{children}</h2>
         {hint ? <p className="mt-1 hidden text-[12px] text-text-muted sm:block">{hint}</p> : null}
