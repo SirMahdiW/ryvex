@@ -4,8 +4,8 @@ An interactive, self-contained preview of the real SirW music application, built
 from the same production bundle that ships to the website, plus a written review
 of what works, what is blocked and what is still unfinished.
 
-Built on 3 December 2026 from commit `3482c94` + working tree, application version
-**0.1.4** (`versionCode` 1004).
+Built on 3 December 2026 from commit `7aabbdb`, application version **0.1.4**
+(`versionCode` 1004).
 
 ---
 
