@@ -1,14 +1,14 @@
 /**
- * Deterministic gradients so generated artwork stays inside the brand.
- * One violet family with a single electric accent — no rainbow tiles.
+ * Deterministic graphite and lime gradients for generated artwork.
+ * Muted, low-noise variations keep missing covers inside the brand.
  */
 export const GRADIENTS = [
-  "linear-gradient(140deg, #5b21b6 0%, #a855f7 100%)",
-  "linear-gradient(140deg, #3b0764 0%, #7c3aed 100%)",
-  "linear-gradient(140deg, #4c1d95 0%, #c084fc 100%)",
-  "linear-gradient(140deg, #312e81 0%, #8b5cf6 100%)",
-  "linear-gradient(140deg, #6d28d9 0%, #d8b4fe 100%)",
-  "linear-gradient(140deg, #1e1b4b 0%, #6366f1 100%)",
+  "linear-gradient(140deg, #182017 0%, #789b3b 100%)",
+  "linear-gradient(140deg, #101510 0%, #536d2e 100%)",
+  "linear-gradient(140deg, #26311f 0%, #a1c85a 100%)",
+  "linear-gradient(140deg, #171d17 0%, #667c3e 100%)",
+  "linear-gradient(140deg, #20271b 0%, #c7f36b 100%)",
+  "linear-gradient(140deg, #0d110e 0%, #39482c 100%)",
 ];
 
 export function gradientFor(seed: string | number): string {
