@@ -30,6 +30,7 @@ export function Cover({
           alt={alt ?? `${track.title} cover`}
           className="h-full w-full object-cover"
           loading="lazy"
+          decoding="async"
           onError={() => setBroken(true)}
         />
       ) : (

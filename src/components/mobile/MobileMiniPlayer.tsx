@@ -1,6 +1,6 @@
 import { Pause, Play, SkipForward } from "lucide-react";
 import { useNav } from "../../context/NavContext";
-import { usePlayer } from "../../context/PlayerContext";
+import { usePlayer, usePlayerTime } from "../../context/PlayerContext";
 import { artistName, formatTime, trackDuration } from "../../types";
 import { Cover } from "../ui";
 import { tr } from "../../lib/i18n";
@@ -10,7 +10,8 @@ import { tr } from "../../lib/i18n";
  * full-screen Now Playing layer; transport stays on the bar.
  */
 export default function MobileMiniPlayer() {
-  const { currentTrack, isPlaying, toggle, next, error, currentTime, duration } = usePlayer();
+  const { currentTrack, isPlaying, toggle, next, error } = usePlayer();
+  const { currentTime, duration } = usePlayerTime();
   const { navigate } = useNav();
 
   if (!currentTrack) return null;
@@ -21,7 +22,12 @@ export default function MobileMiniPlayer() {
   return (
     <div className="relative border-t border-border-subtle bg-ink-2">
       <div className="absolute left-0 right-0 top-0 h-[2px] bg-white/[0.08]" aria-hidden="true">
-        <div className="h-full bg-accent-hover transition-[width] duration-200 ease-linear" style={{ width: `${progress}%` }} />
+        {/* scaleX instead of an animated width: width transitions force a
+            layout pass on every `timeupdate`, transform stays on the compositor. */}
+        <div
+          className="mini-progress-fill h-full origin-left bg-accent-hover transition-transform duration-200 ease-linear"
+          style={{ transform: `scaleX(${progress / 100})` }}
+        />
       </div>
 
       <div className="flex h-[62px] items-center gap-2 pl-3 pr-1">

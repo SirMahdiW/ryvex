@@ -37,12 +37,20 @@ export function isGraphReady(): boolean {
  * A MediaElementSource runs the media through the graph, but a cross-origin
  * source without CORS headers is tainted: the browser outputs silence. Probe
  * the resolved URL before attaching anything so playback is never muted.
+ *
+ * The probe is cached per origin: CORS headers are a property of the server,
+ * and re-probing on every track start added a full network round trip to the
+ * time between tapping a track and hearing sound.
  */
+const probeCache = new Map<string, boolean>();
+
 export async function canProcessSource(url: string): Promise<boolean> {
   if (!url) return false;
   try {
     const target = new URL(url, window.location.href);
     if (target.protocol === "blob:" || target.protocol === "data:") return true;
+    const cached = probeCache.get(target.origin);
+    if (cached !== undefined) return cached;
     // A same-origin proxy can still redirect to a cross-origin CDN. Follow it
     // with a tiny range request so we never attach a tainted media source.
     const response = await fetch(target.href, {
@@ -52,7 +60,9 @@ export async function canProcessSource(url: string): Promise<boolean> {
       credentials: "omit",
       cache: "no-store",
     });
-    return response.ok || response.status === 206;
+    const ok = response.ok || response.status === 206;
+    probeCache.set(target.origin, ok);
+    return ok;
   } catch {
     return false;
   }

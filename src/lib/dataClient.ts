@@ -131,29 +131,45 @@ async function invokeTauri<T>(command: string, args: Record<string, unknown> = {
   }
 }
 
+/** Identical GETs in flight at the same time share one network request. */
+const inflightGets = new Map<string, Promise<unknown>>();
+
 async function webFetch<T>(path: string, base = apiBase()): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${base}${path}`, {
-      headers: { Accept: "application/json" },
-      mode: "cors",
-    });
-  } catch {
-    throw new DataError("cors", CORS_MESSAGE);
-  }
-  if (!response.ok) {
-    if (response.status === 502 || response.status === 503 || response.status === 403) {
-      throw new DataError(
-        "status",
-        "The proxy could not reach the upstream service (403/429/503). Check its headers and CF_CLEARANCE.",
-      );
+  const url = `${base}${path}`;
+  const existing = inflightGets.get(url);
+  if (existing) return existing as Promise<T>;
+
+  const run = (async (): Promise<T> => {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { Accept: "application/json" },
+        mode: "cors",
+      });
+    } catch {
+      throw new DataError("cors", CORS_MESSAGE);
     }
-    throw new DataError("status", `Request failed (${response.status}).`);
-  }
+    if (!response.ok) {
+      if (response.status === 502 || response.status === 503 || response.status === 403) {
+        throw new DataError(
+          "status",
+          "The proxy could not reach the upstream service (403/429/503). Check its headers and CF_CLEARANCE.",
+        );
+      }
+      throw new DataError("status", `Request failed (${response.status}).`);
+    }
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new DataError("parse", "The API returned a response that could not be parsed.");
+    }
+  })();
+
+  inflightGets.set(url, run);
   try {
-    return (await response.json()) as T;
-  } catch {
-    throw new DataError("parse", "The API returned a response that could not be parsed.");
+    return await run;
+  } finally {
+    inflightGets.delete(url);
   }
 }
 
@@ -393,13 +409,12 @@ export async function searchExternal(query: string): Promise<Track[]> {
 }
 
 export async function searchAll(query: string): Promise<{ tapseda: Track[]; free: Track[] }> {
-  const tapseda = await searchTracks(query);
-  let free: Track[] = [];
-  try {
-    free = await searchExternal(query);
-  } catch {
-    // Free providers are optional: TapSeda results still render.
-  }
+  // The two providers are independent; running them in sequence doubled the
+  // time between typing and seeing results.
+  const [tapseda, free] = await Promise.all([
+    searchTracks(query),
+    searchExternal(query).catch((): Track[] => []),
+  ]);
   return { tapseda, free };
 }
 
@@ -489,9 +504,13 @@ export async function awaitImportJob(
   jobId: string,
   onUpdate?: (job: ImportJob) => void,
   timeoutMs = 15 * 60 * 1000,
+  signal?: AbortSignal,
 ): Promise<ImportJob> {
   const startedAt = Date.now();
   for (;;) {
+    // Leaving the screen must stop the 700 ms poll instead of hammering the
+    // bridge for up to fifteen minutes.
+    if (signal?.aborted) throw new DOMException("Import cancelled.", "AbortError");
     const job = await getImportJob(jobId).catch(() => null);
     if (job) {
       onUpdate?.(job);

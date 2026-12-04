@@ -995,7 +995,9 @@ input,
   }
 
   .screen-enter {
-    animation: fade-up 300ms var(--ease) both;
+    /* `both` kept the final `transform: translateY(0)` forever, which made the
+       screen a containing block for every `position: fixed` dialog inside it. */
+    animation: fade-up 300ms var(--ease) backwards;
   }
 
   .skeleton {
@@ -1485,6 +1487,41 @@ input:not([type="range"]):not([type="checkbox"]):focus, textarea:focus, select:f
   .now-playing-mobile .now-playing-cover {
     border-radius: 8px;
   }
+}
+
+/* The dialog/menu rule further up sets `backdrop-filter: blur(24px)` after the
+   low-end media query, so it used to win on phones and every modal paid for a
+   full-screen blur. Re-assert the mobile posture last in the cascade. */
+@media (max-width: 767px) {
+  [role="dialog"],
+  [role="menu"],
+  .glass-panel {
+    backdrop-filter: none;
+  }
+}
+
+/* Long track lists on a phone: elements outside the viewport skip style,
+   layout and paint work entirely. `contain-intrinsic-size: auto` makes the
+   browser remember each row's real height, so the scrollbar stays stable. */
+@media (max-width: 767px) {
+  .track-row,
+  .card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
+  }
+}
+
+/* Artwork chips sit on top of an image; a blurred backing per card is one
+   compositor layer per tile on a phone. Solid tint reads the same. */
+@media (max-width: 767px) {
+  .card [class*="backdrop-blur"] {
+    backdrop-filter: none;
+  }
+}
+
+/* Progress fills grow from the reading edge in both directions. */
+[dir="rtl"] .mini-progress-fill {
+  transform-origin: right;
 }
 
 /* ============================================================

@@ -15,7 +15,7 @@ export interface Profile {
   name: string;
   email: string;
   joinedAt: number;
-  plan: "free" | "premium";
+  plan: "free" | "premium" | "studio";
   planCycle: "monthly" | "yearly";
 }
 

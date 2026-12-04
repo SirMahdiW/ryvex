@@ -18,17 +18,50 @@ import JalebiBars from "../components/JalebiBars";
 import SuggestedShelf from "../components/SuggestedShelf";
 import { Cover } from "../components/ui";
 import { useNav } from "../context/NavContext";
-import { usePlayer } from "../context/PlayerContext";
+import { usePlayer, usePlayerTime } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
 import { artistName, formatLongTime, formatTime, trackCover, trackDuration } from "../types";
 import { tr } from "../lib/i18n";
+
+/**
+ * The seek bar is the only part of this screen that depends on playback
+ * position. Keeping it in its own component means `timeupdate` re-renders a
+ * single range input instead of the whole screen — including the queue list,
+ * artwork and suggested shelf — several times a second.
+ */
+function NowPlayingSeekBar({ fallbackDuration }: { fallbackDuration: number }) {
+  const { seek } = usePlayer();
+  const { currentTime, duration } = usePlayerTime();
+  const total = duration || fallbackDuration;
+  const progress = total > 0 ? Math.min(100, (currentTime / total) * 100) : 0;
+
+  return (
+    <div>
+      <input
+        type="range"
+        className="range h-1 w-full"
+        min={0}
+        max={total || 0}
+        step={0.1}
+        value={Math.min(currentTime, total || 0)}
+        onChange={(event) => seek(Number(event.target.value))}
+        aria-label={tr("Seek", "پیمایش زمان")}
+        style={{
+          background: `linear-gradient(to right, var(--accent-hover) 0%, var(--accent-hover) ${progress}%, rgba(255,255,255,0.13) ${progress}%, rgba(255,255,255,0.13) 100%)`,
+        }}
+      />
+      <div className="mt-1.5 flex justify-between font-mono text-[10.5px] tabular-nums text-text-muted">
+        <span>{formatTime(currentTime)}</span>
+        <span>{formatTime(total)}</span>
+      </div>
+    </div>
+  );
+}
 
 export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?: boolean; onClose?: () => void }) {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     muted,
     queue,
@@ -36,7 +69,6 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     repeat,
     error,
     toggle,
-    seek,
     next,
     prev,
     setVolume,
@@ -66,35 +98,14 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     );
   }
 
-  const total = duration || trackDuration(currentTrack);
+  const total = trackDuration(currentTrack);
   const backdrop = trackCover(currentTrack, "large");
-  const progress = total > 0 ? Math.min(100, (currentTime / total) * 100) : 0;
   const liked = isFavorite(currentTrack.id);
   const download = downloadFor(currentTrack.id);
   const position = queue.findIndex((track) => track.id === currentTrack.id);
   const upcoming = position >= 0 ? queue.slice(position + 1) : queue;
 
-  const seekBar = (
-    <div>
-      <input
-        type="range"
-        className="range h-1 w-full"
-        min={0}
-        max={total || 0}
-        step={0.1}
-        value={Math.min(currentTime, total || 0)}
-        onChange={(event) => seek(Number(event.target.value))}
-        aria-label={tr("Seek", "پیمایش زمان")}
-        style={{
-          background: `linear-gradient(to right, var(--accent-hover) 0%, var(--accent-hover) ${progress}%, rgba(255,255,255,0.13) ${progress}%, rgba(255,255,255,0.13) 100%)`,
-        }}
-      />
-      <div className="mt-1.5 flex justify-between font-mono text-[10.5px] tabular-nums text-text-muted">
-        <span>{formatTime(currentTime)}</span>
-        <span>{formatTime(total)}</span>
-      </div>
-    </div>
-  );
+  const seekBar = <NowPlayingSeekBar fallbackDuration={trackDuration(currentTrack)} />;
 
   const transport = (size: "md" | "lg") => {
     const big = size === "lg";
@@ -165,7 +176,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           </button>
         </div>
 
-        <div className="now-playing-mobile-content app-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-6 pb-8">
+        <div className="now-playing-mobile-content app-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
           {errorBanner}
 
           <div className="mx-auto mt-3 w-full max-w-[340px]">

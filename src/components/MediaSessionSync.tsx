@@ -85,11 +85,19 @@ export default function MediaSessionSync() {
   }, [currentTrack, isPlaying]);
 
   // Seek and position updates flow into the media session too, so lock
-  // screen and hardware buttons never drift behind an in-app seek.
+  // screen and hardware buttons never drift behind an in-app seek. The native
+  // bridge is throttled: `timeupdate` fires several times a second and every
+  // push crosses the JS -> Java boundary on the UI thread.
   useEffect(() => {
     const audio = document.querySelector("audio");
     if (!audio) return;
-    const onTime = () => pushRef.current();
+    let lastPush = 0;
+    const onTime = () => {
+      const now = performance.now();
+      if (now - lastPush < 900) return;
+      lastPush = now;
+      pushRef.current();
+    };
     audio.addEventListener("timeupdate", onTime);
     return () => {
       audio.removeEventListener("timeupdate", onTime);

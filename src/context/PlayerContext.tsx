@@ -18,8 +18,6 @@ interface PlayerContextValue {
   currentTrack: Track | null;
   playingTrackId: number | null;
   isPlaying: boolean;
-  currentTime: number;
-  duration: number;
   volume: number;
   muted: boolean;
   queue: Track[];
@@ -44,6 +42,22 @@ interface PlayerContextValue {
   toggleShuffle: () => void;
   toggleRepeat: () => void;
   clearError: () => void;
+}
+
+/**
+ * Playback position lives in its own context. `timeupdate` fires several times
+ * a second; keeping it out of the main player context means only the progress
+ * UI re-renders instead of every screen that reads the player.
+ */
+export interface PlayerTimeValue {
+  currentTime: number;
+  duration: number;
+}
+
+const PlayerTimeContext = createContext<PlayerTimeValue>({ currentTime: 0, duration: 0 });
+
+export function usePlayerTime(): PlayerTimeValue {
+  return useContext(PlayerTimeContext);
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -318,7 +332,11 @@ export function PlayerProvider({
     if (nextTrack) {
       playedRef.current.add(nextTrack.id);
       play(nextTrack, items);
+      return;
     }
+    // Every remaining track in this list has already been played. Keep the
+    // session going with related tracks instead of silently stopping.
+    if (autoplayRef.current) void extendWithSuggestions(current);
   }, [audioRef, play, extendWithSuggestions]);
 
   const prev = useCallback(() => {
@@ -398,8 +416,6 @@ export function PlayerProvider({
       currentTrack,
       playingTrackId: currentTrack?.id ?? null,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       muted,
       queue,
@@ -428,8 +444,6 @@ export function PlayerProvider({
     [
       currentTrack,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       muted,
       queue,
@@ -457,7 +471,13 @@ export function PlayerProvider({
     ],
   );
 
-  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+  const timeValue = useMemo<PlayerTimeValue>(() => ({ currentTime, duration }), [currentTime, duration]);
+
+  return (
+    <PlayerContext.Provider value={value}>
+      <PlayerTimeContext.Provider value={timeValue}>{children}</PlayerTimeContext.Provider>
+    </PlayerContext.Provider>
+  );
 }
 
 export function usePlayer(): PlayerContextValue {

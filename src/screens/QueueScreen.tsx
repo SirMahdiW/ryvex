@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Clock3, History, ListMusic, Pause, Play, Shuffle, Trash2 } from "lucide-react";
 import TrackRow from "../components/TrackRow";
 import { EmptyState, ScreenHeader } from "../components/ui";
@@ -25,6 +25,13 @@ export default function QueueScreen() {
   } = usePlayer();
   const { history, clearHistory } = useUser();
   const [mode, setMode] = useState<"queue" | "history">(route.view === "history" ? "history" : "queue");
+  // This screen serves both routes and is reused without a remount, so the tab
+  // has to follow the route instead of only initialising from it.
+  useEffect(() => {
+    setMode(route.view === "history" ? "history" : "queue");
+  }, [route.view]);
+
+  const historyTracks = useMemo(() => history.map((entry) => entry.track), [history]);
 
   const total = queue.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0);
   const historyTotal = history.reduce((sum, entry) => sum + (entry.track.duration_seconds ?? 0), 0);
@@ -176,9 +183,9 @@ export default function QueueScreen() {
                   <TrackRow
                     track={entry.track}
                     index={index}
-                    queue={history.map((item) => item.track)}
+                    queue={historyTracks}
                     active={currentTrack?.id === entry.track.id}
-                    onPlay={() => play(entry.track, history.map((item) => item.track))}
+                    onPlay={() => play(entry.track, historyTracks)}
                   />
                 </div>
               </div>

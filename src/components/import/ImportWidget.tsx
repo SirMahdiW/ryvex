@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Check,
@@ -118,6 +118,14 @@ export default function ImportWidget({ data }: { data: AppData }) {
   const platform = usePlatform();
   const [localUrl, setLocalUrl] = useState(data.importing.url);
   const [retried, setRetried] = useState<Record<string, RetryState>>({});
+  const retryAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      retryAbortRef.current?.abort();
+    },
+    [],
+  );
 
   const importing = data.importing;
   const isMobile = platform === "mobile";
@@ -175,8 +183,11 @@ export default function ImportWidget({ data }: { data: AppData }) {
     if (!url || row.index === null || retried[row.key]?.pending) return;
     setRetried((current) => ({ ...current, [row.key]: { pending: true, track: null, error: null } }));
     try {
+      retryAbortRef.current?.abort();
+      const controller = new AbortController();
+      retryAbortRef.current = controller;
       const job = await startImportJob(url, provider ?? "spotify", null, row.index);
-      const latest = await awaitImportJob(job.id);
+      const latest = await awaitImportJob(job.id, undefined, undefined, controller.signal);
       const track = latest.status === "done" ? latest.result?.tracks[0] ?? null : null;
       if (track) data.addImportedTrack(track);
       setRetried((current) => ({
@@ -184,6 +195,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
         [row.key]: { pending: false, track, error: track ? null : "Still no confident match." },
       }));
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       setRetried((current) => ({
         ...current,
         [row.key]: {

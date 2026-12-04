@@ -129,6 +129,11 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const portableRef = useRef<UserState | null>(null);
+
+  // Persisting is debounced: a single tap can update state more than once, and
+  // stringifying the whole library (history, downloads, favorites) on the main
+  // thread at every change used to stall track transitions.
   useEffect(() => {
     const portable: UserState = {
       ...state,
@@ -136,8 +141,26 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
       history: state.history.map((entry) => ({ ...entry, track: portableTrack(entry.track) })),
       downloads: state.downloads.map((entry) => ({ ...entry, track: portableTrack(entry.track) })),
     };
-    writeJson(STORAGE_KEY, portable);
+    portableRef.current = portable;
+    const timer = window.setTimeout(() => writeJson(STORAGE_KEY, portable), 250);
+    return () => window.clearTimeout(timer);
   }, [state]);
+
+  // Make sure the last debounced write is not lost when the app is backgrounded.
+  useEffect(() => {
+    const flush = () => {
+      if (portableRef.current) writeJson(STORAGE_KEY, portableRef.current);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;

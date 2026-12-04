@@ -107,7 +107,7 @@ export function FavoritesScreen({ mobile = false }: { mobile?: boolean }) {
 }
 
 export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
-  const { downloads, startDownload, removeDownload, retryDownload, downloadedBytes } = useUser();
+  const { downloads, removeDownload, retryDownload, downloadedBytes } = useUser();
   const { play, currentTrack, isPlaying, toggle } = usePlayer();
   const { navigate } = useNav();
   const [filter, setFilter] = useState<"all" | "done" | "active">("all");
@@ -146,18 +146,42 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: tr("Saved", "ذخیره‌شده"), value: `${done.length}`, hint: tr("Ready for offline", "آماده برای آفلاین") },
-          { label: tr("Storage", "فضای ذخیره‌سازی"), value: formatBytes(downloadedBytes), hint: tr("On this device", "روی این دستگاه") },
-          { label: tr("In progress", "در حال انجام"), value: `${active.length}`, hint: tr("Downloading", "در حال دانلود") },
-          { label: tr("Failed", "ناموفق"), value: `${failed.length}`, hint: tr("Tap to retry", "برای تلاش دوباره بزنید") },
-        ].map((stat) => (
-          <div key={stat.label} className="glass-soft px-4 py-3">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-text-muted">{stat.label}</p>
-            <p className="mt-1 text-[21px] font-semibold tracking-[-0.02em]">{stat.value}</p>
-            <p className="text-[11px] text-text-secondary">{stat.hint}</p>
-          </div>
-        ))}
+        {(
+          [
+            { label: tr("Saved", "ذخیره‌شده"), value: `${done.length}`, hint: tr("Ready for offline", "آماده برای آفلاین") },
+            { label: tr("Storage", "فضای ذخیره‌سازی"), value: formatBytes(downloadedBytes), hint: tr("On this device", "روی این دستگاه") },
+            { label: tr("In progress", "در حال انجام"), value: `${active.length}`, hint: tr("Downloading", "در حال دانلود") },
+            {
+              label: tr("Failed", "ناموفق"),
+              value: `${failed.length}`,
+              hint: failed.length > 0 ? tr("Tap to review", "برای بررسی بزنید") : tr("Nothing failed", "موردی ناموفق نیست"),
+              onClick: failed.length > 0 ? () => setFilter("active") : undefined,
+            },
+          ] as { label: string; value: string; hint: string; onClick?: () => void }[]
+        ).map((stat) => {
+          const body = (
+            <>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-text-muted">{stat.label}</p>
+              <p className="mt-1 text-[21px] font-semibold tracking-[-0.02em]">{stat.value}</p>
+              <p className="text-[11px] text-text-secondary">{stat.hint}</p>
+            </>
+          );
+          // The "Failed" card promises a tap, so it has to be a real button.
+          return stat.onClick ? (
+            <button
+              key={stat.label}
+              type="button"
+              className="glass-soft px-4 py-3 text-left transition-colors hover:bg-ink-4"
+              onClick={stat.onClick}
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={stat.label} className="glass-soft px-4 py-3">
+              {body}
+            </div>
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -251,16 +275,6 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
                       aria-label={tr(`Try ${entry.track.title} again`, `تلاش دوباره برای ${entry.track.title}`)}
                     >
                       <RotateCcw size={15} />
-                    </button>
-                  ) : null}
-                  {entry.status === "error" ? (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      onClick={() => void startDownload(entry.track)}
-                      aria-label={tr(`Try ${entry.track.title} again`, `تلاش دوباره برای ${entry.track.title}`)}
-                    >
-                      <CloudDownload size={15} />
                     </button>
                   ) : null}
                   <button

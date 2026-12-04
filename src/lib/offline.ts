@@ -4,16 +4,31 @@ const DB_NAME = "sirw-music";
 const STORE = "offline-tracks";
 const VERSION = 1;
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = window.indexedDB.open(DB_NAME, VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB unavailable."));
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = window.indexedDB.open(DB_NAME, VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        // A "reset local data" deletes this database; release it so the
+        // delete is not left blocked behind this connection.
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
+      request.onerror = () => reject(request.error ?? new Error("IndexedDB unavailable."));
+    });
+    // A failed open must not be cached forever.
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
+  return dbPromise;
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -23,31 +38,38 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** Resolves when the transaction is committed — not merely when the request is. */
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed."));
+    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted."));
+  });
+}
+
 export async function putOfflineTrack(trackId: number, blob: Blob): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
-  await requestToPromise(tx.objectStore(STORE).put(blob, trackId));
-  db.close();
+  tx.objectStore(STORE).put(blob, trackId);
+  await txDone(tx);
 }
 
 export async function getOfflineTrack(trackId: number): Promise<Blob | null> {
   const db = await openDb();
   const value = await requestToPromise<Blob | undefined>(db.transaction(STORE, "readonly").objectStore(STORE).get(trackId));
-  db.close();
   return value ?? null;
 }
 
 export async function deleteOfflineTrack(trackId: number): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
-  await requestToPromise(tx.objectStore(STORE).delete(trackId));
-  db.close();
+  tx.objectStore(STORE).delete(trackId);
+  await txDone(tx);
 }
 
 export async function listOfflineIds(): Promise<number[]> {
   const db = await openDb();
   const keys = await requestToPromise<IDBValidKey[]>(db.transaction(STORE, "readonly").objectStore(STORE).getAllKeys());
-  db.close();
   return keys.map(Number);
 }
 

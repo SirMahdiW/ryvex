@@ -1,5 +1,5 @@
 import { Heart, ListMusic, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
-import { usePlayer } from "../../context/PlayerContext";
+import { usePlayer, usePlayerTime } from "../../context/PlayerContext";
 import { useUser } from "../../context/UserContext";
 import { useNav } from "../../context/NavContext";
 import { formatTime } from "../../types";
@@ -56,7 +56,8 @@ export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }
 }
 
 export function SeekBar({ className = "" }: { className?: string }) {
-  const { currentTime, duration, seek } = usePlayer();
+  const { seek } = usePlayer();
+  const { currentTime, duration } = usePlayerTime();
   const total = duration || 0;
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
@@ -84,7 +85,7 @@ export function VolumeControl({ className = "" }: { className?: string }) {
   const Icon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={muted ? tr("Unmuted", "باصدا") : tr("Muted", "بی‌صدا")}>
+      <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={muted ? tr("Unmute", "باصدا کن") : tr("Mute", "بی‌صدا کن")}>
         <Icon size={16} />
       </button>
       <input

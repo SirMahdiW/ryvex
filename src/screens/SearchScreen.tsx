@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Clock3, Search, Sparkles, X } from "lucide-react";
 import TrackRow from "../components/TrackRow";
 import { ArtistAvatar, EmptyState, Cover } from "../components/ui";
@@ -37,6 +37,9 @@ export default function SearchScreen({
   searchRef.current = data.search;
   const lastTerm = useRef(data.query);
   const [artists, setArtists] = useState<Artist[]>([]);
+  // Built once per history change instead of once per rendered row: the old
+  // code rebuilt this 120-entry array inside every one of 120 rows.
+  const historyTracks = useMemo(() => history.map((entry) => entry.track), [history]);
 
   useEffect(() => {
     const trimmed = debounced.trim();
@@ -159,7 +162,7 @@ export default function SearchScreen({
             <div key={index} className="skeleton h-[58px] w-full" />
           ))}
         </div>
-      ) : data.query ? (
+      ) : term.trim() ? (
         <>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -281,9 +284,9 @@ export default function SearchScreen({
                     key={`${entry.track.id}-${entry.at}`}
                     track={entry.track}
                     index={index}
-                    queue={history.map((item) => item.track)}
+                    queue={historyTracks}
                     active={currentTrack?.id === entry.track.id}
-                    onPlay={() => play(entry.track, history.map((item) => item.track))}
+                    onPlay={() => play(entry.track, historyTracks)}
                     mobile={mobile}
                   />
                 ))}

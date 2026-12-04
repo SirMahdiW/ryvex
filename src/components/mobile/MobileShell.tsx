@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useNav } from "../../context/NavContext";
 import type { AppData } from "../../types";
 import ScreenRouter from "../ScreenRouter";
@@ -13,8 +14,15 @@ import MobileMiniPlayer from "./MobileMiniPlayer";
  * replaces the whole shell instead of sitting inside it.
  */
 export default function MobileShell({ data }: { data: AppData }) {
-  const { view, back } = useNav();
+  const { route, view, back } = useNav();
   const immersive = view === "nowplaying";
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Every screen starts at its own top. Without this a list scrolled halfway
+  // down leaked its offset into the next screen.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [route.view, route.param]);
 
   if (immersive) {
     return (
@@ -27,7 +35,7 @@ export default function MobileShell({ data }: { data: AppData }) {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-ink-0">
       <MobileHeader />
-      <main className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <main ref={mainRef} className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="px-4 pb-8 pt-3">
           <ErrorBanner data={data} />
           <ScreenRouter data={data} />

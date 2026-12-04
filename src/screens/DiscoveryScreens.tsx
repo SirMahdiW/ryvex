@@ -117,6 +117,17 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
             <div key={index} className="skeleton h-[56px] w-full" />
           ))}
         </div>
+      ) : data.error ? (
+        <EmptyState
+          icon={Disc3}
+          title={tr("The catalogue did not load", "کاتالوگ بارگذاری نشد")}
+          body={data.error}
+          action={
+            <button type="button" className="btn btn-primary" onClick={data.refresh}>
+              {tr("Try again", "تلاش دوباره")}
+            </button>
+          }
+        />
       ) : (
         <EmptyState icon={Disc3} title={tr("Nothing on this page", "چیزی در این صفحه نیست")} body={tr("Try another genre, clear the filter or load more results.", "سبک دیگری را امتحان کن، فیلتر را پاک کن یا نتایج بیشتری بارگذاری کن.")} />
       )}
@@ -282,7 +293,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
             <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{tr(`${count || category?.artist_count} artists`, `${count || category?.artist_count} هنرمند`)}</p>
           </div>
           <button type="button" className="btn btn-primary btn-lg self-start" onClick={() => navigate("browse")}>
-            <Play size={15} fill="currentColor" /> {tr("Play catalogue", "پخش کاتالوگ")}
+            <Play size={15} fill="currentColor" /> {tr("Browse catalogue", "مرور کاتالوگ")}
           </button>
         </div>
       </div>
@@ -338,7 +349,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
 export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?: boolean }) {
   const slug = data.route.param ?? "";
   const { navigate } = useNav();
-  const { play, currentTrack, isPlaying } = usePlayer();
+  const { play, currentTrack, isPlaying, toggle } = usePlayer();
   const { isFollowing, toggleFollow } = useUser();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [count, setCount] = useState(0);
@@ -422,7 +433,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                 type="button"
                 className="btn btn-primary"
                 disabled={tracks.length === 0}
-                onClick={() => play(tracks[0], tracks)}
+                onClick={() => (currentTrack && tracks.some((track) => track.id === currentTrack.id) ? toggle() : play(tracks[0], tracks))}
               >
                 <Play size={15} fill="currentColor" /> {currentTrack && tracks.some((track) => track.id === currentTrack.id) && isPlaying ? tr("Playing", "در حال پخش") : tr("Play top track", "پخش برترین قطعه")}
               </button>

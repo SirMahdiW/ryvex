@@ -75,7 +75,9 @@ export function PremiumScreen() {
   const [justActivated, setJustActivated] = useState<string | null>(null);
 
   const activate = (plan: "free" | "premium" | "studio", name: string) => {
-    updateProfile({ plan: plan === "free" ? "free" : "premium", planCycle: cycle });
+    // Studio used to be coerced to Premium, so the Studio card was never
+    // current and reappeared as "Activate" right after activating it.
+    updateProfile({ plan, planCycle: cycle });
     setJustActivated(plan === "free" ? null : name);
     addNotification({
       title: plan === "free" ? tr("Back on the free plan", "بازگشت به پلن رایگان") : tr(`${name} unlocked locally`, `${name} به‌صورت محلی فعال شد`),
@@ -94,7 +96,7 @@ export function PremiumScreen() {
   };
 
   const allPlans = plans();
-  const currentPlanName = profile.plan === "premium" ? tr("Premium", "پرمیوم") : tr("Free", "رایگان");
+  const currentPlanName = profile.plan === "studio" ? tr("Studio", "استودیو") : profile.plan === "premium" ? tr("Premium", "پرمیوم") : tr("Free", "رایگان");
   const cycleName = cycle === "monthly" ? tr("Monthly", "ماهانه") : tr("Yearly", "سالانه");
 
   return (
@@ -132,7 +134,7 @@ export function PremiumScreen() {
             <p className="eyebrow mb-2">{tr("Your membership", "عضویت شما")}</p>
             <p className="text-[22px] font-semibold">{currentPlanName}</p>
             <p className="mt-1 text-[11.5px] text-white/60">
-              {profile.plan === "premium"
+              {profile.plan !== "free"
                 ? tr(`${cycleName} billing · demo`, `صورتحساب ${cycleName} · نمایشی`)
                 : tr("No billing attached", "صورتحسابی متصل نیست")}
             </p>
@@ -158,7 +160,7 @@ export function PremiumScreen() {
       <div className="grid gap-4 lg:grid-cols-3">
         {allPlans.map((plan) => {
           const price = cycle === "yearly" && "yearly" in plan ? plan.yearly : plan.price;
-          const isCurrent = plan.id === "free" ? profile.plan === "free" : profile.plan === "premium";
+          const isCurrent = plan.id === profile.plan;
           return (
             <div
               key={plan.id}
@@ -286,7 +288,7 @@ export function PremiumScreen() {
             <button type="button" className="btn" onClick={() => navigate("downloads")}>
               <Download size={14} /> {tr("Manage downloads", "مدیریت دانلودها")}
             </button>
-            {profile.plan === "premium" ? (
+            {profile.plan !== "free" ? (
               cancelling ? (
                 <>
                   <button type="button" className="btn border-danger/40 text-danger" onClick={() => { activate("free", tr("Free", "رایگان")); setCancelling(false); }}>

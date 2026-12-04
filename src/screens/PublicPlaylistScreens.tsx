@@ -126,7 +126,7 @@ export function PublicPlaylistsScreen({ mobile = false }: { mobile?: boolean }) 
                   type="button"
                   className="play-fab absolute bottom-2 right-2 flex h-12 w-12 translate-y-2 items-center justify-center opacity-0 transition-all duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"
                   onClick={() => navigate("publicPlaylist", playlist.slug)}
-                  aria-label={tr(`Play ${playlist.farsi_name || playlist.name}`, `پخش ${playlist.farsi_name || playlist.name}`)}
+                  aria-label={tr(`Open ${playlist.farsi_name || playlist.name}`, `باز کردن ${playlist.farsi_name || playlist.name}`)}
                 >
                   <Play size={18} fill="currentColor" className="translate-x-[1px]" />
                 </button>

@@ -94,6 +94,7 @@ export default function App() {
   const { lang } = useLanguage();
   const audioRef = useRef<HTMLAudioElement>(null);
   const browseTokenRef = useRef(0);
+  const searchTokenRef = useRef(0);
   const initialRoute = useRef<Route>(parseHash() ?? { view: "home" }).current;
 
   const [nav, setNav] = useState<{ entries: Route[]; index: number }>({
@@ -153,11 +154,30 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const parsed = parseHash();
-      if (parsed) navigate(parsed.view, parsed.param);
+      if (!parsed) return;
+      // The hash changes both for our own writes and for the hardware/browser
+      // back button. Only a location that is not the current entry means the
+      // user navigated through browser history, so move the in-app index to
+      // that entry instead of pushing a duplicate one on top.
+      setNav((current) => {
+        const matches = (entry: Route | undefined) =>
+          !!entry && entry.view === parsed.view && (entry.param ?? "") === (parsed.param ?? "");
+        if (matches(current.entries[current.index])) return current;
+        for (let index = current.index - 1; index >= 0; index -= 1) {
+          if (matches(current.entries[index])) return { ...current, index };
+        }
+        for (let index = current.index + 1; index < current.entries.length; index += 1) {
+          if (matches(current.entries[index])) return { ...current, index };
+        }
+        return {
+          entries: [...current.entries.slice(0, current.index + 1), parsed],
+          index: current.index + 1,
+        };
+      });
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [navigate]);
+  }, []);
 
   const loadHot = useCallback(async () => {
     setLoading(true);
@@ -172,18 +192,23 @@ export default function App() {
   }, []);
 
   const loadSearch = useCallback(async (term: string) => {
+    const token = ++searchTokenRef.current;
     setLoading(true);
     setError(null);
     try {
       const { tapseda, free } = await searchAll(term);
+      // A debounced older request may resolve after a newer one; only the
+      // newest search is allowed to write results.
+      if (token !== searchTokenRef.current) return;
       setResults(tapseda);
       setFreeResults(free);
     } catch (cause) {
+      if (token !== searchTokenRef.current) return;
       setResults([]);
       setFreeResults([]);
       setError(cause instanceof DataError ? cause.message : tr("Search failed.", "جستجو انجام نشد."));
     } finally {
-      setLoading(false);
+      if (token === searchTokenRef.current) setLoading(false);
     }
   }, []);
 

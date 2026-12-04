@@ -62,7 +62,7 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="badge">{profile.plan === "premium" ? <Sparkles size={11} /> : <User size={11} />} {profile.plan === "premium" ? tr("Premium", "پریمیوم") : tr("Free plan", "اشتراک رایگان")}</span>
+              <span className="badge">{profile.plan !== "free" ? <Sparkles size={11} /> : <User size={11} />} {profile.plan === "studio" ? tr("Studio", "استودیو") : profile.plan === "premium" ? tr("Premium", "پریمیوم") : tr("Free plan", "اشتراک رایگان")}</span>
               <span className="text-[11px] text-white/60">{tr("Local profile", "پروفایل محلی")}</span>
             </div>
             {editing ? (
@@ -92,7 +92,7 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
                 <Pencil size={14} /> {tr("Edit profile", "ویرایش پروفایل")}
               </button>
               <button type="button" className="btn btn-primary" onClick={() => navigate("premium")}>
-                <Sparkles size={14} /> {profile.plan === "premium" ? tr("Manage subscription", "مدیریت اشتراک") : tr("Upgrade", "ارتقا")}
+                <Sparkles size={14} /> {profile.plan !== "free" ? tr("Manage subscription", "مدیریت اشتراک") : tr("Upgrade", "ارتقا")}
               </button>
             </div>
           </div>
@@ -411,9 +411,19 @@ export function SettingsScreen() {
               <button
                 type="button"
                 className="btn border-danger bg-danger/20 text-danger"
-                onClick={() => {
-                  window.localStorage.clear();
-                  window.indexedDB.deleteDatabase("sirw-music");
+                onClick={async () => {
+                  // The offline store must be gone before the reload, otherwise
+                  // the navigation aborts the pending delete and downloads
+                  // reappear. Only this app's keys are cleared, not the origin.
+                  await new Promise<void>((resolve) => {
+                    const request = window.indexedDB.deleteDatabase("sirw-music");
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => resolve();
+                    request.onblocked = () => resolve();
+                  });
+                  for (const key of Object.keys(window.localStorage)) {
+                    if (key.startsWith("sirw")) window.localStorage.removeItem(key);
+                  }
                   window.location.reload();
                 }}
               >

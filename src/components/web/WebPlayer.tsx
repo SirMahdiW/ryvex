@@ -45,7 +45,7 @@ export default function WebPlayer() {
             >
               <ChevronUp size={16} />
             </button>
-            <button type="button" className="icon-button" onClick={toggleMute} aria-label={muted ? tr("Unmuted", "باصدا") : tr("Muted", "بی‌صدا")}>
+            <button type="button" className="icon-button" onClick={toggleMute} aria-label={muted ? tr("Unmute", "باصدا کن") : tr("Mute", "بی‌صدا کن")}>
               <Volume2 size={16} className={muted ? "text-text-muted" : ""} />
             </button>
             <input

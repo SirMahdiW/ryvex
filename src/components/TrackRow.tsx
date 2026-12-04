@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CloudDownload,
   Check,
@@ -47,11 +48,13 @@ export default function TrackRow({
   const { isFavorite, toggleFavorite, downloadFor, startDownload, settings } = useUser();
   const { navigate } = useNav();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [details, setDetails] = useState<Track | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [brokenCover, setBrokenCover] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const cover = trackCover(track, "thumbnail");
   const liked = isFavorite(track.id);
   const download = downloadFor(track.id);
@@ -60,21 +63,44 @@ export default function TrackRow({
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
+      setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMenuOpen(false);
     };
+    // The menu is anchored to viewport coordinates, so scrolling invalidates it.
+    const onMove = () => setMenuOpen(false);
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
     };
   }, [menuOpen]);
 
-  const openDetails = async () => {
-    setMenuOpen(false);
+  const toggleMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const rect = menuButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuHeight = 320;
+    const above = rect.bottom + menuHeight > window.innerHeight;
+    setMenuPos({
+      top: above ? Math.max(8, rect.top - menuHeight) : rect.bottom + 6,
+      right: Math.max(8, window.innerWidth - rect.right),
+    });
+    setMenuOpen(true);
+  };
+
+  const openDetails = async () => {    setMenuOpen(false);
     setDetails(null);
     setDetailsError(null);
     setDetailsLoading(true);
@@ -85,6 +111,12 @@ export default function TrackRow({
     } finally {
       setDetailsLoading(false);
     }
+  };
+
+  const closeDetails = () => {
+    setDetails(null);
+    setDetailsError(null);
+    setDetailsLoading(false);
   };
 
   const run = (action: () => void) => {
@@ -161,18 +193,24 @@ export default function TrackRow({
           >
             <Heart size={16} fill={liked ? "currentColor" : "none"} />
           </button>
-          <div className="relative" ref={menuRef}>
+          <div className="relative">
             <button
               type="button"
+              ref={menuButtonRef}
               className={`icon-button ${mobile ? "mobile-touch" : ""}`}
-              onClick={() => setMenuOpen((open) => !open)}
+              onClick={toggleMenu}
               aria-label={tr(`More options for ${track.title}`, `گزینه‌های بیشتر برای ${track.title}`)}
               aria-expanded={menuOpen}
             >
               <MoreHorizontal size={16} />
             </button>
-            {menuOpen ? (
-              <div className="absolute right-0 top-10 z-40 w-56 overflow-hidden rounded-[4px] border border-white/10 bg-[#282828] p-1 shadow-2xl">
+            {menuOpen && menuPos
+              ? createPortal(
+                  <div
+                    ref={menuRef}
+                    className="fixed z-50 w-56 overflow-hidden rounded-[4px] border border-white/10 bg-[#282828] p-1 shadow-2xl"
+                    style={{ top: menuPos.top, right: menuPos.right }}
+                  >
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 rounded-[2px] px-3 py-2 text-left text-[12px] hover:bg-bg-hover"
@@ -226,19 +264,22 @@ export default function TrackRow({
                     <Trash2 size={14} /> {removeLabel}
                   </button>
                 ) : null}
-              </div>
-            ) : null}
+              </div>,
+                  document.body,
+                )
+              : null}
           </div>
         </div>
       </div>
 
-      {details || detailsLoading || detailsError ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-5 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setDetails(null)}
-        >
+      {details || detailsLoading || detailsError
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-5 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              onClick={closeDetails}
+            >
           <div
             className="glass-panel w-full max-w-md p-6"
             onClick={(event) => event.stopPropagation()}
@@ -248,7 +289,7 @@ export default function TrackRow({
                 <h3 className="text-[18px] font-semibold">{track.title}</h3>
                 <p className="text-[12px] text-text-secondary">{artistName(track)}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setDetails(null)} aria-label={tr("Close details", "بستن جزئیات")}>
+              <button type="button" className="icon-button" onClick={closeDetails} aria-label={tr("Close details", "بستن جزئیات")}>
                 <X size={18} />
               </button>
             </div>
@@ -281,8 +322,10 @@ export default function TrackRow({
               </dl>
             ) : null}
           </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
