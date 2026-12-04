@@ -5,6 +5,9 @@ import type {
   ImportJob,
   Page,
   PlaylistImport,
+  PublicPlaylist,
+  PublicPlaylistDetail,
+  Remixer,
   Track,
   TrackListResponse,
 } from "../types";
@@ -254,6 +257,129 @@ export async function getTrendingArtists(): Promise<Artist[]> {
   if (isTauriRuntime()) return await invokeTauri<Artist[]>("get_trending_artists");
   const body = await webFetch<{ results: { artist: Artist }[] }>("/showcase/trending-artists/");
   return body.results.map((item) => item.artist);
+}
+
+/* -------------------------------------------------------------------------
+ * Public TapSeda sections: curated playlists and the remix (`/mix`) hub.
+ * The upstream API only allows requests from tapseda.com origins, so the
+ * native builds go through the `api_get` Rust command.
+ * ---------------------------------------------------------------------- */
+
+async function publicApi<T>(path: string): Promise<T> {
+  if (isTauriRuntime()) return await invokeTauri<T>("api_get", { path });
+  return await webFetch<T>(path);
+}
+
+/** Curated playlists from tapseda.com/playlist. */
+export async function getPublicPlaylists(page = 1, pageSize = 24): Promise<Page<PublicPlaylist>> {
+  return await publicApi<Page<PublicPlaylist>>(
+    `playlists/playlists/public/?page=${page}&page_size=${pageSize}`,
+  );
+}
+
+interface RawPublicPlaylistDetail {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: PublicPlaylist & { items?: { id: number; added_at: string | null; track: Track }[] };
+}
+
+/** One curated playlist with a page of its tracks. */
+export async function getPublicPlaylist(slug: string, page = 1, pageSize = 50): Promise<PublicPlaylistDetail> {
+  const body = await publicApi<RawPublicPlaylistDetail>(
+    `playlists/playlists/by-slug/${encodeURIComponent(slug)}/?page=${page}&page_size=${pageSize}`,
+  );
+  const raw = body.results;
+  const items = (raw.items ?? []).map((item) => ({
+    id: item.id,
+    added_at: item.added_at ?? null,
+    track: normalizeTrack(item.track),
+  }));
+  const playlist: PublicPlaylist = {
+    id: raw.id,
+    name: raw.name,
+    farsi_name: raw.farsi_name ?? null,
+    slug: raw.slug,
+    description: raw.description ?? "",
+    cover_url: raw.cover_url ?? null,
+    cover_thumbnail_url: raw.cover_thumbnail_url ?? null,
+    cover_medium_url: raw.cover_medium_url ?? null,
+    cover_large_url: raw.cover_large_url ?? null,
+    items_count: raw.items_count ?? body.count ?? items.length,
+    created_at: raw.created_at ?? null,
+  };
+  return { playlist, items, count: body.count, next: body.next };
+}
+
+/** DJs and remixers from tapseda.com/mix. */
+export async function getRemixers(page = 1, category?: string, pageSize = 40): Promise<Page<Remixer>> {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (category) params.set("category", category);
+  return await publicApi<Page<Remixer>>(`mix/remixers/?${params.toString()}`);
+}
+
+/**
+ * A remixer's catalogue. The dedicated `mix/remixers/<slug>/tracks/` endpoint
+ * needs a session, so the public track search is filtered by `remixer` instead.
+ */
+export async function getRemixTracks(name: string, page = 1, pageSize = 50): Promise<TrackListResponse> {
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), search: name });
+  const body = await publicApi<TrackListResponse>(`music/tracks/?${params.toString()}`);
+  const wanted = name.trim().toLowerCase();
+  const results = body.results
+    .map((track) => normalizeTrack(track))
+    .filter((track) => {
+      const remixer = track.remixer;
+      if (!remixer) return false;
+      return (
+        String(remixer.slug ?? "").toLowerCase() === wanted ||
+        String(remixer.name ?? "").toLowerCase() === wanted
+      );
+    });
+  return { count: results.length, next: null, previous: null, results: playableTracks(results) };
+}
+
+/** Artist hits for the search page. */
+export async function searchArtists(query: string): Promise<Artist[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const body = await publicApi<Page<Artist>>(
+    `music/artists/?search=${encodeURIComponent(trimmed)}&page=1&page_size=12`,
+  );
+  return body.results ?? [];
+}
+
+/**
+ * "More like this": tracks by the same artist, then tracks sharing a tag.
+ * Everything already in the queue is filtered out by the caller.
+ */
+export async function getRelatedTracks(track: Track, limit = 12): Promise<Track[]> {
+  const seen = new Set<number>([track.id]);
+  const picked: Track[] = [];
+  const push = (candidates: Track[]) => {
+    for (const candidate of candidates) {
+      if (picked.length >= limit) return;
+      if (seen.has(candidate.id)) continue;
+      if (!candidate.is_active) continue;
+      seen.add(candidate.id);
+      picked.push(candidate);
+    }
+  };
+  const terms = [track.artist?.name, ...(track.tags ?? []).slice(0, 2).map((tag) => tag.name)]
+    .filter((term): term is string => Boolean(term && term.trim()))
+    .slice(0, 2);
+  for (const term of terms) {
+    if (picked.length >= limit) break;
+    try {
+      const body = await publicApi<TrackListResponse>(
+        `music/tracks/?search=${encodeURIComponent(term)}&page=1&page_size=25`,
+      );
+      push(playableTracks(body.results.map((item) => normalizeTrack(item))));
+    } catch {
+      // A missing suggestion source must never break playback.
+    }
+  }
+  return picked;
 }
 
 export async function searchExternal(query: string): Promise<Track[]> {

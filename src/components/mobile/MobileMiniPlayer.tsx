@@ -3,6 +3,7 @@ import { useNav } from "../../context/NavContext";
 import { usePlayer } from "../../context/PlayerContext";
 import { artistName, formatTime, trackDuration } from "../../types";
 import { Cover } from "../ui";
+import { tr } from "../../lib/i18n";
 
 /**
  * Compact persistent player. Tapping the artwork or the title opens the
@@ -28,14 +29,14 @@ export default function MobileMiniPlayer() {
           type="button"
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
           onClick={() => navigate("nowplaying")}
-          aria-label="Open now playing"
+          aria-label={tr("Open now playing", "باز کردن در حال پخش")}
         >
           <Cover track={currentTrack} size="thumbnail" className="h-11 w-11 shrink-0" rounded="rounded-[9px]" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold leading-tight">{currentTrack.title}</span>
             <span className="mt-0.5 block truncate text-[11px] leading-tight text-text-secondary">
               {error ? (
-                <span className="text-danger">Playback error</span>
+                <span className="text-danger">{tr("Playback error", "خطای پخش")}</span>
               ) : (
                 `${artistName(currentTrack)} · ${formatTime(currentTime)} / ${formatTime(total)}`
               )}
@@ -47,11 +48,11 @@ export default function MobileMiniPlayer() {
           type="button"
           className="icon-button mobile-touch"
           onClick={toggle}
-          aria-label={isPlaying ? "Pause" : "Play"}
+          aria-label={isPlaying ? tr("Pause", "توقف") : tr("Play", "پخش")}
         >
           {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
-        <button type="button" className="icon-button mobile-touch mr-0.5" onClick={next} aria-label="Next track">
+        <button type="button" className="icon-button mobile-touch mr-0.5" onClick={next} aria-label={tr("Next track", "آهنگ بعدی")}>
           <SkipForward size={19} fill="currentColor" />
         </button>
       </div>

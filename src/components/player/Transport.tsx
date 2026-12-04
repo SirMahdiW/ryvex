@@ -5,6 +5,7 @@ import { useNav } from "../../context/NavContext";
 import { formatTime } from "../../types";
 import { Cover } from "../ui";
 import JalebiBars from "../JalebiBars";
+import { tr } from "../../lib/i18n";
 
 export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const { isPlaying, toggle, next, prev, shuffle, repeat, toggleShuffle, toggleRepeat } = usePlayer();
@@ -18,25 +19,25 @@ export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }
         className="icon-button"
         data-active={shuffle}
         onClick={toggleShuffle}
-        aria-label="Shuffle"
+        aria-label={tr("Shuffle", "پخش تصادفی")}
         aria-pressed={shuffle}
         style={{ width: button, height: button }}
       >
         <Shuffle size={icon - 1} />
       </button>
-      <button type="button" className="icon-button" onClick={prev} aria-label="Previous track" style={{ width: button, height: button }}>
+      <button type="button" className="icon-button" onClick={prev} aria-label={tr("Previous track", "آهنگ قبلی")} style={{ width: button, height: button }}>
         <SkipBack size={icon} fill="currentColor" />
       </button>
       <button
         type="button"
         className="play-fab"
         onClick={toggle}
-        aria-label={isPlaying ? "Pause" : "Play"}
+        aria-label={isPlaying ? tr("Pause", "توقف") : tr("Play", "پخش")}
         style={{ width: play, height: play }}
       >
         {isPlaying ? <Pause size={size === "lg" ? 20 : 16} fill="currentColor" /> : <Play size={size === "lg" ? 20 : 16} fill="currentColor" className="translate-x-[1px]" />}
       </button>
-      <button type="button" className="icon-button" onClick={next} aria-label="Next track" style={{ width: button, height: button }}>
+      <button type="button" className="icon-button" onClick={next} aria-label={tr("Next track", "آهنگ بعدی")} style={{ width: button, height: button }}>
         <SkipForward size={icon} fill="currentColor" />
       </button>
       <button
@@ -44,7 +45,7 @@ export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }
         className="icon-button"
         data-active={repeat}
         onClick={toggleRepeat}
-        aria-label="Repeat"
+        aria-label={tr("Repeat", "تکرار")}
         aria-pressed={repeat}
         style={{ width: button, height: button }}
       >
@@ -68,7 +69,7 @@ export function SeekBar({ className = "" }: { className?: string }) {
         value={Math.min(currentTime, total || 1)}
         onChange={(event) => seek(Number(event.target.value))}
         className="range w-full"
-        aria-label="Seek"
+        aria-label={tr("Seek", "جابه‌جایی زمان")}
         style={{
           background: `linear-gradient(90deg, var(--accent-hover) ${total ? (currentTime / total) * 100 : 0}%, rgba(255,255,255,0.13) ${total ? (currentTime / total) * 100 : 0}%)`,
         }}
@@ -83,7 +84,7 @@ export function VolumeControl({ className = "" }: { className?: string }) {
   const Icon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+      <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={muted ? tr("Unmuted", "باصدا") : tr("Muted", "بی‌صدا")}>
         <Icon size={16} />
       </button>
       <input
@@ -94,7 +95,7 @@ export function VolumeControl({ className = "" }: { className?: string }) {
         value={muted ? 0 : volume}
         onChange={(event) => setVolume(Number(event.target.value))}
         className="range w-[92px]"
-        aria-label="Volume"
+        aria-label={tr("Volume", "صدا")}
         style={{
           background: `linear-gradient(90deg, var(--accent-hover) ${(muted ? 0 : volume) * 100}%, rgba(255,255,255,0.13) ${(muted ? 0 : volume) * 100}%)`,
         }}
@@ -107,7 +108,7 @@ export function QueueButton() {
   const { navigate } = useNav();
   const { queue } = usePlayer();
   return (
-    <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label={`Queue, ${queue.length} tracks`} title="Queue">
+    <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label={tr(`Queue, ${queue.length} tracks`, `صف پخش، ${queue.length} آهنگ`)} title={tr("Queue", "صف پخش")}>
       <ListMusic size={16} />
     </button>
   );
@@ -124,7 +125,7 @@ export function LikeButton({ size = 16 }: { size?: number }) {
       className="icon-button h-8 w-8"
       data-active={liked}
       onClick={() => toggleFavorite(currentTrack)}
-      aria-label={liked ? "Remove from favorites" : "Add to favorites"}
+      aria-label={liked ? tr("Remove from favorites", "حذف از موردعلاقه‌ها") : tr("Add to favorites", "افزودن به موردعلاقه‌ها")}
       aria-pressed={liked}
     >
       <Heart size={size} fill={liked ? "currentColor" : "none"} />
@@ -162,15 +163,15 @@ export function NowPlayingIdentity({ compact = false, onClick }: { compact?: boo
         <Music2 size={16} strokeWidth={1.6} />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-medium text-text-secondary">Nothing playing</p>
-        <p className="truncate text-[11px] text-text-muted">Pick a track to begin</p>
+        <p className="truncate text-[12.5px] font-medium text-text-secondary">{tr("Nothing is playing", "چیزی در حال پخش نیست")}</p>
+        <p className="truncate text-[11px] text-text-muted">{tr("Pick a track", "یک آهنگ انتخاب کن")}</p>
       </div>
     </>
   );
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Open now playing">
+      <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={tr("Open now playing", "باز کردن در حال پخش")}>
         {content}
       </button>
     );

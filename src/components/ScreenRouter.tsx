@@ -4,6 +4,8 @@ import EqualizerScreen from "../screens/EqualizerScreen";
 import LibraryScreen from "../screens/LibraryScreen";
 import NowPlayingScreen from "../screens/NowPlayingScreen";
 import { PlaylistScreen, PlaylistsScreen } from "../screens/PlaylistScreens";
+import { PublicPlaylistScreen, PublicPlaylistsScreen } from "../screens/PublicPlaylistScreens";
+import { MixerScreen, MixersScreen } from "../screens/MixScreens";
 import { NotificationsScreen, PremiumScreen } from "../screens/PremiumScreens";
 import { ProfileScreen, SettingsScreen } from "../screens/AccountScreens";
 import QueueScreen from "../screens/QueueScreen";
@@ -39,6 +41,14 @@ export default function ScreenRouter({ data }: { data: AppData }) {
       return <PlaylistsScreen data={data} mobile={mobile} />;
     case "playlist":
       return <PlaylistScreen data={data} mobile={mobile} />;
+    case "publicPlaylists":
+      return <PublicPlaylistsScreen mobile={mobile} />;
+    case "publicPlaylist":
+      return <PublicPlaylistScreen data={data} mobile={mobile} />;
+    case "mixes":
+      return <MixersScreen mobile={mobile} />;
+    case "mixer":
+      return <MixerScreen data={data} mobile={mobile} />;
     case "favorites":
       return <FavoritesScreen mobile={mobile} />;
     case "downloads":

@@ -4,33 +4,40 @@ import { useUser } from "../../context/UserContext";
 import { gradientFor, initials } from "../../lib/format";
 import type { View } from "../../types";
 import BrandMark from "../BrandMark";
+import { tr } from "../../lib/i18n";
 
-const LABELS: Partial<Record<View, string>> = {
+function labels(): Partial<Record<View, string>> {
+  return {
   home: "SirW music",
-  library: "Library",
-  playlists: "Playlists",
-  playlist: "Playlist",
-  favorites: "Favorites",
-  downloads: "Downloads",
-  profile: "Profile",
-  settings: "Settings",
-  equalizer: "Equalizer",
-  premium: "Premium",
-  notifications: "Inbox",
-  categories: "Genres",
-  category: "Genre",
-  artist: "Artist",
-  album: "Release",
-  queue: "Queue",
-  history: "History",
-  browse: "Browse",
-  search: "Search",
-};
+  library: tr("Library", "کتابخانه"),
+  playlists: tr("Playlists", "پلی‌لیست‌ها"),
+  playlist: tr("Playlist", "پلی‌لیست"),
+  favorites: tr("Favorites", "موردعلاقه‌ها"),
+  downloads: tr("Downloads", "دانلودها"),
+  profile: tr("Profile", "پروفایل"),
+  settings: tr("Settings", "تنظیمات"),
+  equalizer: tr("Equalizer", "اکولایزر"),
+  premium: tr("Premium", "پرمیوم"),
+  notifications: tr("Inbox", "صندوق پیام"),
+  categories: tr("Genres", "ژانرها"),
+  category: tr("Genre", "ژانر"),
+  artist: tr("Artist", "هنرمند"),
+  album: tr("Album", "آلبوم"),
+  queue: tr("Queue", "صف پخش"),
+  history: tr("History", "تاریخچه"),
+  browse: tr("Browse", "کاوش"),
+  search: tr("Search", "جستجو"),
+  publicPlaylists: tr("Featured playlists", "پلی‌لیست‌های منتخب"),
+  publicPlaylist: tr("Playlist", "پلی‌لیست"),
+  mixes: tr("Mixes & remixes", "میکس و ریمیکس"),
+  mixer: tr("Remixer", "ریمیکس‌کننده"),
+  };
+}
 
 export default function MobileHeader() {
   const { view, navigate, back, canBack } = useNav();
   const { unreadCount, profile } = useUser();
-  const title = LABELS[view] ?? "SirW music";
+  const title = labels()[view] ?? "SirW music";
 
   return (
     <header className="mobile-header safe-top">
@@ -40,7 +47,7 @@ export default function MobileHeader() {
             type="button"
             className="icon-button mobile-touch -ml-1"
             onClick={back}
-            aria-label="Back"
+            aria-label={tr("Back", "بازگشت")}
           >
             <ChevronLeft size={22} strokeWidth={1.9} />
           </button>
@@ -58,7 +65,7 @@ export default function MobileHeader() {
           type="button"
           className="icon-button mobile-touch"
           onClick={() => navigate("search")}
-          aria-label="Search"
+          aria-label={tr("Search", "جستجو")}
         >
           <Search size={19} strokeWidth={1.8} />
         </button>
@@ -66,7 +73,7 @@ export default function MobileHeader() {
           type="button"
           className="icon-button mobile-touch relative"
           onClick={() => navigate("notifications")}
-          aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
+          aria-label={tr(`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`, `اعلان‌ها${unreadCount ? `، ${unreadCount} خوانده‌نشده` : ""}`)}
         >
           <Bell size={19} strokeWidth={1.8} />
           {unreadCount > 0 ? (
@@ -77,7 +84,7 @@ export default function MobileHeader() {
           type="button"
           className="mobile-touch mr-1 flex w-10 items-center justify-center"
           onClick={() => navigate("profile")}
-          aria-label="Profile"
+          aria-label={tr("Profile", "پروفایل")}
         >
           <span
             className="flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-bold text-black"

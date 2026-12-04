@@ -11,6 +11,7 @@ import { filesToTracks } from "../lib/localLibrary";
 import { gradientFor } from "../lib/format";
 import type { AppData } from "../types";
 import { formatLongTime } from "../types";
+import { tr } from "../lib/i18n";
 
 export default function LibraryScreen({ data, mobile = false }: { data: AppData; mobile?: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -27,7 +28,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
     try {
       data.addLocalTracks(await filesToTracks(files));
     } catch {
-      setFileError("Those files could not be read.");
+      setFileError(tr("Those files could not be read.", "این فایل‌ها خوانده نشدند."));
     }
   };
 
@@ -50,16 +51,16 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
   return (
     <div className="screen-enter space-y-8">
       <ScreenHeader
-        eyebrow="Your collection"
-        title="Music library"
-        subtitle="Local audio, imported playlists and everything you saved on this device. Nothing leaves your machine."
+        eyebrow={tr("Your collection", "مجموعهٔ تو")}
+        title={tr("Music library", "کتابخانهٔ موسیقی")}
+        subtitle={tr("Local audio, imported playlists and everything you saved on this device. Nothing leaves your device.", "صدای محلی، پلی‌لیست‌های واردشده و هر چیزی که روی این دستگاه ذخیره کرده‌ای. هیچ چیز از دستگاهت خارج نمی‌شود.")}
         actions={
           <>
             <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-              <Upload size={14} /> Add files
+              <Upload size={14} /> {tr("Add files", "افزودن فایل")}
             </button>
             <button type="button" className="btn btn-primary" onClick={() => navigate("playlists")}>
-              <Plus size={14} /> New playlist
+              <Plus size={14} /> {tr("New playlist", "پلی‌لیست جدید")}
             </button>
           </>
         }
@@ -67,10 +68,10 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Local tracks", value: `${data.localTracks.length}`, hint: formatLongTime(totalSeconds) },
-          { label: "Favorites", value: `${favorites.length}`, hint: "Loved tracks" },
-          { label: "Playlists", value: `${data.playlists.length}`, hint: "Saved collections" },
-          { label: "Offline", value: `${offline}`, hint: "Downloaded tracks" },
+          { label: tr("Local tracks", "قطعه‌های محلی"), value: `${data.localTracks.length}`, hint: formatLongTime(totalSeconds) },
+          { label: tr("Favorites", "علاقه‌مندی‌ها"), value: `${favorites.length}`, hint: tr("Popular tracks", "قطعه‌های محبوب") },
+          { label: tr("Playlists", "پلی‌لیست‌ها"), value: `${data.playlists.length}`, hint: tr("Saved collections", "مجموعه‌های ذخیره‌شده") },
+          { label: tr("Offline", "آفلاین"), value: `${offline}`, hint: tr("Downloaded tracks", "قطعه‌های دانلودشده") },
         ].map((stat) => (
           <div key={stat.label} className="glass-soft px-4 py-3">
             <p className="text-[10px] uppercase tracking-[0.16em] text-text-muted">{stat.label}</p>
@@ -98,17 +99,16 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
             <FolderOpen size={22} />
           </span>
           <div>
-            <h3 className="text-[16px] font-semibold">Bring your own audio</h3>
+            <h3 className="text-[16px] font-semibold">{tr("Add your own music", "موسیقی خودت را اضافه کن")}</h3>
             <p className="mt-1 max-w-[420px] text-[12.5px] leading-relaxed text-text-secondary">
-              Drop MP3, M4A, FLAC or WAV files here. They are read straight from disk and play from a local blob URL —
-              no upload.
+              {tr("Drop MP3, M4A, FLAC or WAV files here. They are read straight from disk and played from a local address — no upload at all.", "فایل‌های MP3، M4A، FLAC یا WAV را همین‌جا رها کن. مستقیم از دیسک خوانده می‌شوند و از یک نشانی محلی پخش می‌شوند — بدون هیچ بارگذاری.")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-              Choose files
+              {tr("Choose files", "انتخاب فایل‌ها")}
             </button>
-            <span className="self-center text-[11px] text-text-muted">{data.localTracks.length} loaded</span>
+            <span className="self-center text-[11px] text-text-muted">{tr(`${data.localTracks.length} loaded`, `${data.localTracks.length} بارگذاری شد`)}</span>
           </div>
           {fileError ? <p className="text-[12px] text-danger">{fileError}</p> : null}
           <input
@@ -126,16 +126,16 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-[17px] font-semibold">Saved playlists</h2>
+          <h2 className="text-[17px] font-semibold">{tr("Saved playlists", "پلی‌لیست‌های ذخیره‌شده")}</h2>
           <button type="button" className="text-[12px] text-accent-hover hover:underline" onClick={() => navigate("playlists")}>
-            Manage
+            {tr("Manage", "مدیریت")}
           </button>
         </div>
         {data.playlists.length === 0 ? (
           <div className="glass-soft flex flex-wrap items-center justify-between gap-3 p-5">
             <div className="flex items-center gap-3">
               <Music2 size={18} className="text-text-muted" />
-              <p className="text-[12.5px] text-text-secondary">No playlists yet. Save the current queue as your first.</p>
+              <p className="text-[12.5px] text-text-secondary">{tr("No playlists yet. Save the current queue as your first playlist.", "هنوز پلی‌لیستی نداری. صف فعلی را به‌عنوان اولین پلی‌لیست ذخیره کن.")}</p>
             </div>
             <form
               className="flex gap-2"
@@ -148,11 +148,11 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
                 className="search-pill h-9 w-48 px-3 text-[12px]"
                 value={playlistName}
                 onChange={(event) => setPlaylistName(event.target.value)}
-                placeholder="Playlist name"
-                aria-label="New playlist name"
+                placeholder={tr("Playlist name", "نام پلی‌لیست")}
+                aria-label={tr("New playlist name", "نام پلی‌لیست جدید")}
               />
               <button type="submit" className="btn btn-primary h-9 px-3" disabled={queue.length === 0}>
-                Save queue ({queue.length})
+                {tr(`Save queue (${queue.length})`, `ذخیرهٔ صف (${queue.length})`)}
               </button>
             </form>
           </div>
@@ -171,7 +171,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
                   </span>
                 </span>
                 <span className="mt-2 block truncate text-[12.5px] font-semibold">{playlist.name}</span>
-                <span className="block text-[10.5px] text-text-muted">{playlist.tracks.length} tracks</span>
+                <span className="block text-[10.5px] text-text-muted">{tr(`${playlist.tracks.length} tracks`, `${playlist.tracks.length} قطعه`)}</span>
               </button>
             ))}
           </div>
@@ -181,8 +181,8 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
       <section>
         <div className="mb-3 flex items-end justify-between">
           <div>
-            <h2 className="text-[17px] font-semibold">Local files</h2>
-            <p className="text-[11.5px] text-text-muted">{data.localTracks.length} tracks · {formatLongTime(totalSeconds)}</p>
+            <h2 className="text-[17px] font-semibold">{tr("Local files", "فایل‌های محلی")}</h2>
+            <p className="text-[11.5px] text-text-muted">{tr(`${data.localTracks.length} tracks · ${formatLongTime(totalSeconds)}`, `${data.localTracks.length} قطعه · ${formatLongTime(totalSeconds)}`)}</p>
           </div>
           {data.localTracks.length > 0 ? (
             <button
@@ -193,18 +193,18 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
                 else play(data.localTracks[0], data.localTracks);
               }}
             >
-              <Play size={14} fill="currentColor" /> {currentTrack && isPlaying && data.localTracks.some((item) => item.id === currentTrack.id) ? "Pause" : "Play all"}
+              <Play size={14} fill="currentColor" /> {currentTrack && isPlaying && data.localTracks.some((item) => item.id === currentTrack.id) ? tr("Pause", "توقف") : tr("Play all", "پخش همه")}
             </button>
           ) : null}
         </div>
         {data.localTracks.length === 0 ? (
           <EmptyState
             icon={FolderOpen}
-            title="No local tracks yet"
-            body="Add audio files from this computer, then they appear here and in the player queue."
+            title={tr("No local tracks yet", "هنوز قطعهٔ محلی نداری")}
+            body={tr("Add audio files from this computer to see them here and in the queue.", "از این رایانه فایل صوتی اضافه کن تا اینجا و در صف پخش ظاهر شوند.")}
             action={
               <button type="button" className="btn btn-primary" onClick={() => fileRef.current?.click()}>
-                Add files
+                {tr("Add files", "افزودن فایل")}
               </button>
             }
           />
@@ -220,7 +220,7 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
                 onPlay={() => play(track, data.localTracks)}
                 mobile={mobile}
                 onRemove={() => data.removeLocalTrack(track.id)}
-                removeLabel="Remove from library"
+                removeLabel={tr("Remove from library", "حذف از کتابخانه")}
               />
             ))}
           </div>
@@ -230,10 +230,10 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
       {history.length > 0 ? (
         <div className="glass-soft flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-[12px] text-text-secondary">
-            {history.length} plays recorded · {formatLongTime(history.reduce((sum, entry) => sum + (entry.track.duration_seconds ?? 0), 0))}
+            {tr(`${history.length} plays logged · ${formatLongTime(history.reduce((sum, entry) => sum + (entry.track.duration_seconds ?? 0), 0))}`, `${history.length} پخش ثبت شد · ${formatLongTime(history.reduce((sum, entry) => sum + (entry.track.duration_seconds ?? 0), 0))}`)}
           </p>
           <button type="button" className="btn" onClick={() => navigate("history")}>
-            Open history
+            {tr("Open history", "بازکردن تاریخچه")}
           </button>
         </div>
       ) : null}
@@ -241,8 +241,8 @@ export default function LibraryScreen({ data, mobile = false }: { data: AppData;
       {queue.length > 0 ? (
         <div className="glass-soft p-4">
           <div className="mb-2 flex items-center justify-between text-[11.5px] text-text-secondary">
-            <span>Queue depth</span>
-            <span>{queue.length} tracks</span>
+            <span>{tr("Queue size", "حجم صف")}</span>
+            <span>{tr(`${queue.length} tracks`, `${queue.length} قطعه`)}</span>
           </div>
           <ProgressBar value={Math.min(1, queue.length / 50)} />
         </div>

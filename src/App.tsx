@@ -1,8 +1,10 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import Shell from "./components/Shell";
+import MediaSessionSync from "./components/MediaSessionSync";
 import { NavProvider } from "./context/NavContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { UserProvider } from "./context/UserContext";
+import { tr, useLanguage } from "./lib/i18n";
 import {
   browseTracks,
   DataError,
@@ -67,7 +69,7 @@ function parseHash(): Route | null {
   const known: View[] = [
     "home", "search", "browse", "library", "playlists", "playlist", "favorites", "downloads",
     "categories", "category", "artist", "album", "profile", "settings", "equalizer", "premium",
-    "notifications", "queue", "history", "nowplaying",
+    "notifications", "queue", "history", "nowplaying", "publicPlaylists", "publicPlaylist", "mixes", "mixer",
   ];
   if (!known.includes(view as View)) return null;
   return { view: view as View, param: param || undefined };
@@ -89,6 +91,7 @@ const emptyImport: ImportState = {
 };
 
 export default function App() {
+  const { lang } = useLanguage();
   const audioRef = useRef<HTMLAudioElement>(null);
   const browseTokenRef = useRef(0);
   const initialRoute = useRef<Route>(parseHash() ?? { view: "home" }).current;
@@ -162,7 +165,7 @@ export default function App() {
     try {
       setHotTracks(await getHotTracks());
     } catch (cause) {
-      setError(cause instanceof DataError ? cause.message : "Could not load hot tracks.");
+      setError(cause instanceof DataError ? cause.message : tr("Could not load hot tracks.", "بارگذاری آهنگ‌های داغ ممکن نشد."));
     } finally {
       setLoading(false);
     }
@@ -178,7 +181,7 @@ export default function App() {
     } catch (cause) {
       setResults([]);
       setFreeResults([]);
-      setError(cause instanceof DataError ? cause.message : "Search failed.");
+      setError(cause instanceof DataError ? cause.message : tr("Search failed.", "جستجو انجام نشد."));
     } finally {
       setLoading(false);
     }
@@ -212,7 +215,7 @@ export default function App() {
         setBrowsePage(page);
       } catch (cause) {
         if (token !== browseTokenRef.current) return;
-        setError(cause instanceof DataError ? cause.message : "Could not load the catalogue.");
+        setError(cause instanceof DataError ? cause.message : tr("Could not load the catalogue.", "بارگذاری کاتالوگ ممکن نشد."));
       } finally {
         if (token === browseTokenRef.current) setLoading(false);
       }
@@ -348,7 +351,7 @@ export default function App() {
   const runImport = useCallback((rawUrl?: string) => {
     const url = (rawUrl ?? importing.url).trim();
     if (!url) {
-      setImporting((current) => ({ ...current, error: "Paste a playlist link first." }));
+      setImporting((current) => ({ ...current, error: tr("Paste a playlist link first.", "اول یک لینک پلی‌لیست بچسبان.") }));
       return;
     }
     const provider = url.toLowerCase().includes("soundcloud") ? "soundcloud" : "spotify";
@@ -371,7 +374,7 @@ export default function App() {
             loading: next.status === "queued" || next.status === "running",
             phase: next.phase,
             progress: next.progress,
-            error: next.status === "failed" ? next.error ?? "Playlist import failed." : current.error,
+            error: next.status === "failed" ? next.error ?? tr("Playlist import failed.", "وارد کردن پلی‌لیست انجام نشد.") : current.error,
           }));
         });
         if (latest.status === "done") {
@@ -394,12 +397,12 @@ export default function App() {
             loading: false,
             url,
             result: null,
-            error: latest.error ?? "Playlist import failed.",
+            error: latest.error ?? tr("Playlist import failed.", "وارد کردن پلی‌لیست انجام نشد."),
             jobId: job.id,
           }));
         }
       } catch {
-        setImporting((current) => ({ ...current, loading: false, error: "Playlist import failed." }));
+        setImporting((current) => ({ ...current, loading: false, error: tr("Playlist import failed.", "وارد کردن پلی‌لیست انجام نشد.") }));
       }
     })();
   }, [importing.url, savePlaylist]);
@@ -479,9 +482,11 @@ export default function App() {
       <PlayerProvider audioRef={audioRef}>
         <NavProvider value={navApi}>
           <audio ref={audioRef} preload="metadata" />
-          <Shell data={data} />
+          <MediaSessionSync />
+          <Shell key={lang} data={data} />
         </NavProvider>
       </PlayerProvider>
     </UserProvider>
   );
 }
+

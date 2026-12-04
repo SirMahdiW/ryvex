@@ -6,13 +6,16 @@ import { useUser } from "../../context/UserContext";
 import type { AppData } from "../../types";
 import { gradientFor, initials } from "../../lib/format";
 import BrandMark from "../BrandMark";
+import { tr } from "../../lib/i18n";
 
 const links: Array<{ label: string; view: Parameters<AppData["navigate"]>[0] }> = [
-  { label: "Home", view: "home" },
-  { label: "Browse", view: "browse" },
-  { label: "Genres", view: "categories" },
-  { label: "Library", view: "library" },
-  { label: "Playlists", view: "playlists" },
+  { label: tr("Home", "خانه"), view: "home" },
+  { label: tr("Browse", "کاوش"), view: "browse" },
+  { label: tr("Genres", "ژانرها"), view: "categories" },
+  { label: tr("Featured playlists", "پلی‌لیست‌های منتخب"), view: "publicPlaylists" },
+  { label: tr("Mix", "میکس"), view: "mixes" },
+  { label: tr("Library", "کتابخانه"), view: "library" },
+  { label: tr("Playlists", "پلی‌لیست‌ها"), view: "playlists" },
 ];
 
 export default function WebHeader({ data }: { data: AppData }) {
@@ -33,14 +36,14 @@ export default function WebHeader({ data }: { data: AppData }) {
   return (
     <header className="web-header">
       <div className="web-wrap flex h-full items-center gap-6">
-        <button type="button" className="flex shrink-0 items-center gap-2.5" onClick={() => navigate("home")} aria-label="SirW music home">
+        <button type="button" className="flex shrink-0 items-center gap-2.5" onClick={() => navigate("home")} aria-label={tr("SirW music home", "صفحه‌ی اصلی SirW music")}>
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black">
             <BrandMark size={19} />
           </span>
           <span className="text-[15px] font-extrabold tracking-[-0.02em]">SirW music</span>
         </button>
 
-        <nav className="hidden items-center gap-5 lg:flex" aria-label="Primary">
+        <nav className="hidden items-center gap-5 lg:flex" aria-label={tr("Main path", "مسیر اصلی")}>
           {links.map((link) => (
             <button
               key={link.view}
@@ -61,21 +64,21 @@ export default function WebHeader({ data }: { data: AppData }) {
               className="search-pill w-full pl-9 text-[12.5px]"
               value={term}
               onChange={(event) => setTerm(event.target.value)}
-              placeholder="Search music"
-              aria-label="Search music"
+              placeholder={tr("Search music", "جستجوی موسیقی")}
+              aria-label={tr("Search music", "جستجوی موسیقی")}
             />
           </div>
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0">
           <button type="button" className="btn hidden h-9 px-4 text-[12.5px] sm:inline-flex" onClick={() => navigate("premium")}>
-            <Sparkles size={14} /> Go premium
+            <Sparkles size={14} /> {tr("Get Premium", "پرمیوم بگیر")}
           </button>
           <button
             type="button"
             className="icon-button relative"
             onClick={() => navigate("notifications")}
-            aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
+            aria-label={tr(`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`, `اعلان‌ها${unreadCount ? `، ${unreadCount} خوانده‌نشده` : ""}`)}
           >
             <Bell size={16} />
             {unreadCount > 0 ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-accent" /> : null}
@@ -85,11 +88,11 @@ export default function WebHeader({ data }: { data: AppData }) {
             className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-bold text-black"
             style={{ background: gradientFor(profile.email) }}
             onClick={() => navigate("profile")}
-            aria-label="Open profile"
+            aria-label={tr("Open profile", "باز کردن پروفایل")}
           >
             {initials(profile.name)}
           </button>
-          <button type="button" className="icon-button lg:hidden" onClick={() => setOpen((value) => !value)} aria-label="Menu" aria-expanded={open}>
+          <button type="button" className="icon-button lg:hidden" onClick={() => setOpen((value) => !value)} aria-label={tr("Menu", "منو")} aria-expanded={open}>
             {open ? <X size={17} /> : <Menu size={17} />}
           </button>
         </div>
@@ -116,8 +119,8 @@ export default function WebHeader({ data }: { data: AppData }) {
                 className="search-pill w-full text-[12.5px]"
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Search music"
-                aria-label="Search music"
+                placeholder={tr("Search music", "جستجوی موسیقی")}
+                aria-label={tr("Search music", "جستجوی موسیقی")}
               />
             </form>
           </div>

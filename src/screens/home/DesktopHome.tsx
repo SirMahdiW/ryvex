@@ -1,13 +1,15 @@
-import { ArrowRight, Pause, Play, TrendingUp } from "lucide-react";
+import { ArrowRight, Disc3, ListMusic, Pause, Play, TrendingUp } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { useUser } from "../../context/UserContext";
 import TrackCard from "../../components/TrackCard";
 import TrackRow from "../../components/TrackRow";
+import SuggestedShelf from "../../components/SuggestedShelf";
 import { Cover, SectionHeading } from "../../components/ui";
 import { gradientFor, initials } from "../../lib/format";
 import type { AppData } from "../../types";
 import { artistImage } from "../../types";
 import { useHomeData } from "./useHomeData";
+import { num, tr } from "../../lib/i18n";
 
 /**
  * Windows desktop Home.
@@ -30,15 +32,21 @@ export default function DesktopHome({ data }: { data: AppData }) {
     playTrack,
   } = useHomeData(data);
 
-  const quickTracks = [featured, ...data.hotTracks].filter((track): track is NonNullable<typeof featured> => Boolean(track)).slice(0, 6);
+  const quickTracks = [featured, ...data.hotTracks]
+    .filter((track): track is NonNullable<typeof featured> => Boolean(track))
+    .slice(0, 6);
 
   return (
     <div className="screen-enter space-y-11">
       <section>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-[30px] font-extrabold leading-none tracking-[-0.03em]">Good evening</h1>
-          <button type="button" className="text-[12px] font-bold text-text-secondary transition-colors hover:text-text-primary" onClick={() => navigate("browse")}>
-            Browse all
+          <h1 className="text-[30px] font-extrabold leading-none tracking-[-0.03em]">{tr("Hi", "سلام")}</h1>
+          <button
+            type="button"
+            className="text-[12px] font-bold text-text-secondary transition-colors hover:text-text-primary"
+            onClick={() => navigate("browse")}
+          >
+            {tr("Explore everything", "کاوش در همه")}
           </button>
         </div>
 
@@ -59,31 +67,37 @@ export default function DesktopHome({ data }: { data: AppData }) {
                     size="medium"
                     className="h-[76px] w-[76px] shrink-0"
                     rounded="rounded-none"
-                    alt={`${track.title} artwork`}
+                    alt={tr(`${track.title} artwork`, `کاور ${track.title}`)}
                   />
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold text-text-primary">{track.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold text-text-primary">
+                    {track.farsi_title || track.title}
+                  </span>
                   <span
                     className={`play-fab flex h-10 w-10 shrink-0 items-center justify-center shadow-lg transition-all duration-150 ${
                       isCurrent ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                     }`}
                     aria-hidden="true"
                   >
-                    {playingNow ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="translate-x-[1px]" />}
+                    {playingNow ? (
+                      <Pause size={16} fill="currentColor" />
+                    ) : (
+                      <Play size={16} fill="currentColor" className="translate-x-[1px]" />
+                    )}
                   </span>
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="mt-5 text-[13px] text-text-secondary">Loading the catalogue…</p>
+          <p className="mt-5 text-[13px] text-text-secondary">{tr("Loading the catalogue…", "در حال بارگذاری کاتالوگ…")}</p>
         )}
 
         <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-t border-border-subtle pt-4">
           {[
-            { label: "Hot tracks", value: data.hotTracks.length.toLocaleString() },
-            { label: "Genres", value: String(data.categories.length) },
-            { label: "Favorites", value: String(favorites.length) },
-            { label: "Offline", value: String(downloads.filter((item) => item.status === "done").length) },
+            { label: tr("Hot track", "آهنگ داغ"), value: num(data.hotTracks.length) },
+            { label: tr("Genre", "ژانر"), value: num(data.categories.length) },
+            { label: tr("Favorites", "موردعلاقه"), value: num(favorites.length) },
+            { label: tr("Offline", "آفلاین"), value: num(downloads.filter((item) => item.status === "done").length) },
           ].map((stat) => (
             <div key={stat.label}>
               <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-text-muted">{stat.label}</dt>
@@ -93,16 +107,47 @@ export default function DesktopHome({ data }: { data: AppData }) {
         </dl>
       </section>
 
+      <section className="grid gap-2.5 sm:grid-cols-2">
+        <button
+          type="button"
+          className="group flex items-center gap-4 rounded-lg bg-ink-2 p-4 text-right transition-colors hover:bg-ink-4"
+          onClick={() => navigate("publicPlaylists")}
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] bg-accent text-black">
+            <ListMusic size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-bold">{tr("Featured playlists", "پلی‌لیست‌های منتخب")}</span>
+            <span className="mt-0.5 block truncate text-[12px] text-text-secondary">{tr("Curated TapSeda collections", "مجموعه‌های دست‌چین‌شده‌ی تپ‌صدا")}</span>
+          </span>
+          <ArrowRight size={16} className="shrink-0 text-text-muted transition-transform group-hover:-translate-x-0.5" />
+        </button>
+        <button
+          type="button"
+          className="group flex items-center gap-4 rounded-lg bg-ink-2 p-4 text-right transition-colors hover:bg-ink-4"
+          onClick={() => navigate("mixes")}
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] bg-white/10">
+            <Disc3 size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-bold">{tr("Mixes & remixes", "میکس و ریمیکس")}</span>
+            <span className="mt-0.5 block truncate text-[12px] text-text-secondary">{tr("DJs and fresh versions", "دی‌جی‌ها و نسخه‌های تازه")}</span>
+          </span>
+          <ArrowRight size={16} className="shrink-0 text-text-muted transition-transform group-hover:-translate-x-0.5" />
+        </button>
+      </section>
+
       {recent.length > 0 ? (
         <section>
           <SectionHeading
             action={
               <button type="button" className="btn btn-ghost" onClick={() => navigate("history")}>
-                History <ArrowRight size={13} />
+                {tr("History", "تاریخچه")} <ArrowRight size={13} />
               </button>
             }
           >
-            Continue listening
+            {tr("Keep listening", "ادامه‌ی گوش دادن")}
           </SectionHeading>
           <div className="grid gap-x-6 gap-y-0.5 lg:grid-cols-2">
             {recent.slice(0, 6).map((entry, index) => (
@@ -119,16 +164,18 @@ export default function DesktopHome({ data }: { data: AppData }) {
         </section>
       ) : null}
 
+      <SuggestedShelf seed={currentTrack ?? featured} title={tr("Suggested for you", "پیشنهاد برای تو")} />
+
       <section>
         <SectionHeading
-          hint="Ranked by plays across the catalogue"
+          hint={tr("Ranked by plays across the catalogue", "بر اساس تعداد پخش در کل کاتالوگ")}
           action={
             <button type="button" className="btn btn-ghost" onClick={() => navigate("browse")}>
-              See all <ArrowRight size={13} />
+              {tr("See all", "دیدن همه")} <ArrowRight size={13} />
             </button>
           }
         >
-          Trending now
+          {tr("Trending today", "پرطرفدارهای امروز")}
         </SectionHeading>
         <div className="grid grid-cols-3 gap-x-4 gap-y-7 xl:grid-cols-5">
           {data.hotTracks.slice(0, 10).map((track) => (
@@ -156,18 +203,18 @@ export default function DesktopHome({ data }: { data: AppData }) {
         <SectionHeading
           action={
             <button type="button" className="btn btn-ghost" onClick={() => navigate("categories")}>
-              All genres <ArrowRight size={13} />
+              {tr("All genres", "همه‌ی ژانرها")} <ArrowRight size={13} />
             </button>
           }
         >
-          Genres
+          {tr("Genres", "ژانرها")}
         </SectionHeading>
         <div className="grid grid-cols-3 gap-2.5 xl:grid-cols-4">
           {data.categories.slice(0, 8).map((category) => (
             <button
               key={category.slug}
               type="button"
-              className="group flex items-center gap-3 rounded-[12px] border border-border-subtle bg-ink-2 p-2.5 text-left transition-colors duration-150 hover:border-border-strong hover:bg-ink-3"
+              className="group flex items-center gap-3 rounded-[12px] border border-border-subtle bg-ink-2 p-2.5 text-right transition-colors duration-150 hover:border-border-strong hover:bg-ink-3"
               onClick={() => navigate("category", category.slug)}
             >
               <span
@@ -178,9 +225,11 @@ export default function DesktopHome({ data }: { data: AppData }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-medium text-text-primary">{category.name}</span>
-                <span className="block truncate text-[10.5px] text-text-muted">{category.artist_count} artists</span>
+                <span className="block truncate text-[10.5px] text-text-muted">
+                  {tr(`${category.artist_count.toLocaleString()} artists`, `${category.artist_count.toLocaleString("fa-IR")} هنرمند`)}
+                </span>
               </span>
-              <ArrowRight size={14} className="shrink-0 text-text-muted transition-transform duration-150 group-hover:translate-x-0.5" />
+              <ArrowRight size={14} className="shrink-0 rotate-180 text-text-muted transition-transform duration-150 group-hover:-translate-x-0.5" />
             </button>
           ))}
         </div>
@@ -191,11 +240,11 @@ export default function DesktopHome({ data }: { data: AppData }) {
           <SectionHeading
             action={
               <span className="inline-flex items-center gap-1.5 text-[11px] text-text-muted">
-                <TrendingUp size={12} /> Rising this month
+                <TrendingUp size={12} /> {tr("Rising this month", "صعودی این ماه")}
               </span>
             }
           >
-            Artists to know
+            {tr("Artists you should know", "هنرمندهایی که باید بشناسی")}
           </SectionHeading>
           <div className="grid grid-cols-6 gap-3">
             {trending.slice(0, 6).map((artist) => {
@@ -220,9 +269,11 @@ export default function DesktopHome({ data }: { data: AppData }) {
                     )}
                   </span>
                   <span className="w-full">
-                    <span className="block truncate text-[12px] font-medium text-text-primary">{artist.name}</span>
+                    <span className="block truncate text-[12px] font-medium text-text-primary">
+                      {artist.farsi_name || artist.name}
+                    </span>
                     <span className="block truncate text-[10px] text-text-muted">
-                      {artist.is_verified ? "Verified artist" : "Artist"}
+                      {artist.is_verified ? tr("Verified artist", "هنرمند تأییدشده") : tr("Artist", "هنرمند")}
                     </span>
                   </span>
                 </button>

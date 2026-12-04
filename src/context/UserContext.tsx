@@ -262,6 +262,10 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
       URL.revokeObjectURL(cached);
       blobUrlsRef.current.delete(trackId);
     }
+    const entry = stateRef.current.downloads.find((item) => item.track.id === trackId);
+    if (isTauriRuntime() && entry?.track.slug) {
+      void invoke("delete_downloaded_track", { slug: entry.track.slug }).catch(() => undefined);
+    }
     void deleteOfflineTrack(trackId).catch(() => undefined);
     setState((current) => ({
       ...current,
@@ -272,7 +276,23 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
   const resolveOfflineUrl = useCallback(async (track: Track) => {
     const entry = stateRef.current.downloads.find((item) => item.track.id === track.id && item.status === "done");
     if (!entry) return null;
-    if (entry.path) return convertFileSrc(entry.path);
+    if (entry.path) {
+      // On the native builds the asset protocol is not enabled, so read the
+      // saved bytes through IPC and play them from a Blob URL instead.
+      if (isTauriRuntime()) {
+        const cached = blobUrlsRef.current.get(track.id);
+        if (cached) return cached;
+        try {
+          const bytes = await invoke<ArrayBuffer>("read_downloaded_track", { slug: track.slug });
+          const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mp4" }));
+          blobUrlsRef.current.set(track.id, url);
+          return url;
+        } catch {
+          return convertFileSrc(entry.path);
+        }
+      }
+      return convertFileSrc(entry.path);
+    }
     const cached = blobUrlsRef.current.get(track.id);
     if (cached) return cached;
     const blob = await getOfflineTrack(track.id);

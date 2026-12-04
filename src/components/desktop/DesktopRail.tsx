@@ -5,6 +5,7 @@ import type { AppData } from "../../types";
 import { formatTime } from "../../types";
 import { Cover } from "../ui";
 import { LikeButton, SeekBar, TransportControls } from "../player/Transport";
+import { tr } from "../../lib/i18n";
 
 export default function DesktopRail({ data }: { data: AppData }) {
   const { currentTrack, queue, isPlaying, play, seek } = usePlayer();
@@ -16,8 +17,8 @@ export default function DesktopRail({ data }: { data: AppData }) {
   return (
     <aside className="app-rail">
       <div className="flex h-12 items-center justify-between border-b border-border-subtle px-4">
-        <p className="kicker">Now playing</p>
-        <button type="button" className="icon-button h-7 w-7" onClick={() => navigate("nowplaying")} aria-label="Open full player">
+        <p className="kicker">{tr("Playing", "در حال پخش")}</p>
+        <button type="button" className="icon-button h-7 w-7" onClick={() => navigate("nowplaying")} aria-label={tr("Open full player", "باز کردن پخش‌کننده‌ی کامل")}>
           <ArrowUpRight size={14} />
         </button>
       </div>
@@ -66,16 +67,16 @@ export default function DesktopRail({ data }: { data: AppData }) {
             <div className="mt-4 flex items-center justify-between text-[10.5px] text-text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <AudioLines size={12} />
-                {currentTrack.listen_access === "preview" ? "Preview" : "Full stream"}
+                {currentTrack.listen_access === "preview" ? tr("Preview", "پیش‌نمایش") : tr("Full stream", "استریم کامل")}
               </span>
               <span className="font-mono">{formatTime(currentTrack.duration_seconds ?? 0)}</span>
             </div>
           </>
         ) : (
           <div className="rounded-[16px] border border-border-subtle bg-white/[0.02] p-5">
-            <p className="text-[14px] font-medium">Nothing is playing</p>
+            <p className="text-[14px] font-medium">{tr("Nothing is playing", "چیزی در حال پخش نیست")}</p>
             <p className="mt-1.5 text-[12px] leading-relaxed text-text-secondary">
-              Start with the catalogue pick below, or press <span className="font-mono text-text-primary">Space</span> after choosing a track.
+              {tr("Start from the suggestion below, or after picking a track press", "از پیشنهاد پایین شروع کن، یا بعد از انتخاب آهنگ کلید")} <span className="font-mono text-text-primary">Space</span> {tr(".", "را بزن.")}
             </p>
             {suggestion ? (
               <button
@@ -98,14 +99,14 @@ export default function DesktopRail({ data }: { data: AppData }) {
 
         <div className="mt-7">
           <div className="mb-2 flex items-center justify-between">
-            <p className="kicker">Up next</p>
+            <p className="kicker">{tr("Next in queue", "بعدی در صف")}</p>
             <button type="button" className="text-[10.5px] text-text-muted transition-colors hover:text-text-primary" onClick={() => navigate("queue")}>
-              Edit
+              {tr("Edit", "ویرایش")}
             </button>
           </div>
           {upNext.length === 0 ? (
             <p className="rounded-[10px] border border-dashed border-border-subtle px-3 py-4 text-[11.5px] leading-relaxed text-text-muted">
-              The queue is empty. Play a track, then use “Add to queue” from any row menu.
+              {tr("The queue is empty. Play a track and choose Add to queue from any row's menu.", "صف خالی است. یک آهنگ پخش کن و از منوی هر ردیف «افزودن به صف» را بزن.")}
             </p>
           ) : (
             <ul className="flex flex-col">
@@ -134,7 +135,7 @@ export default function DesktopRail({ data }: { data: AppData }) {
         </div>
 
         <div className="mt-7 rounded-[12px] border border-border-subtle p-3">
-          <p className="kicker mb-2">Genres</p>
+          <p className="kicker mb-2">{tr("Genres", "ژانرها")}</p>
           <div className="flex flex-wrap gap-1.5">
             {data.categories.slice(0, 6).map((category) => (
               <button key={category.slug} type="button" className="chip h-7 text-[10.5px]" onClick={() => navigate("category", category.slug)}>

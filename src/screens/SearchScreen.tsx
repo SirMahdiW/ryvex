@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock3, Search, Sparkles, X } from "lucide-react";
 import TrackRow from "../components/TrackRow";
-import { EmptyState, Cover } from "../components/ui";
+import { ArtistAvatar, EmptyState, Cover } from "../components/ui";
 import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
+import { searchArtists } from "../lib/dataClient";
 import { useDebounce } from "../lib/useDebounce";
-import type { AppData } from "../types";
+import type { AppData, Artist } from "../types";
 import { artistName } from "../types";
+import { num, tr } from "../lib/i18n";
 
-const SUGGESTIONS = ["Khodafez", "Samilone", "Shadmehr", "Piano", "Remix", "Sad"];
+function suggestions() {
+  return [tr("Shadmehr", "شادمهر"), tr("Rap", "رپ"), tr("Remix", "ریمیکس"), tr("Piano", "پیانو"), tr("Sad", "غمگین"), tr("Traditional", "سنتی")];
+}
+
+const fa = num;
 
 export default function SearchScreen({
   data,
@@ -23,13 +29,14 @@ export default function SearchScreen({
   onClose?: () => void;
 }) {
   const { navigate } = useNav();
-  const { play, currentTrack, isPlaying } = usePlayer();
-  const { history, favorites } = useUser();
+  const { play, currentTrack } = usePlayer();
+  const { history } = useUser();
   const [term, setTerm] = useState(data.query);
   const debounced = useDebounce(term, 320);
   const searchRef = useRef(data.search);
   searchRef.current = data.search;
   const lastTerm = useRef(data.query);
+  const [artists, setArtists] = useState<Artist[]>([]);
 
   useEffect(() => {
     const trimmed = debounced.trim();
@@ -44,6 +51,25 @@ export default function SearchScreen({
     lastTerm.current = data.query;
   }, [data.query]);
 
+  useEffect(() => {
+    const trimmed = data.query.trim();
+    if (!trimmed) {
+      setArtists([]);
+      return;
+    }
+    let alive = true;
+    searchArtists(trimmed)
+      .then((hits) => {
+        if (alive) setArtists(hits);
+      })
+      .catch(() => {
+        if (alive) setArtists([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [data.query]);
+
   const submit = (value: string) => {
     const trimmed = value.trim();
     if (!trimmed) return;
@@ -53,13 +79,14 @@ export default function SearchScreen({
 
   const top = data.results[0] ?? null;
   const rest = data.results.slice(1);
+  const total = data.results.length + data.freeResults.length;
 
   return (
     <div className={`screen-enter ${mobile ? "" : "space-y-8"}`}>
       <div className={mobile ? "mb-5" : "mb-2"}>
         <div className="flex items-center gap-2">
           {onClose ? (
-            <button type="button" className="icon-button mobile-touch" onClick={onClose} aria-label="Close search">
+            <button type="button" className="icon-button mobile-touch" onClick={onClose} aria-label={tr("Close search", "بستن جستجو")}>
               <ArrowLeft size={20} />
             </button>
           ) : null}
@@ -69,15 +96,17 @@ export default function SearchScreen({
               event.preventDefault();
               submit(term);
             }}
+            role="search"
           >
             <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={16} />
             <input
               className="search-pill w-full pl-11 pr-11 text-[13.5px]"
               value={term}
               onChange={(event) => setTerm(event.target.value)}
-              placeholder="Search tracks, artists, moods"
-              aria-label="Search tracks"
+              placeholder={tr("Track, artist or mood…", "آهنگ، هنرمند یا حال‌وهوا…")}
+              aria-label={tr("Search tracks and artists", "جستجوی آهنگ و هنرمند")}
               autoFocus={autoFocus}
+              enterKeyHint="search"
             />
             {term ? (
               <button
@@ -87,7 +116,7 @@ export default function SearchScreen({
                   setTerm("");
                   lastTerm.current = "";
                 }}
-                aria-label="Clear search"
+                aria-label={tr("Clear search", "پاک کردن جستجو")}
               >
                 <X size={15} />
               </button>
@@ -97,9 +126,9 @@ export default function SearchScreen({
 
         {!mobile ? (
           <div className="mt-5">
-            <p className="eyebrow mb-2.5">Try a search</p>
+            <p className="eyebrow mb-2.5">{tr("Try a search", "یک جستجو را امتحان کن")}</p>
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((suggestion) => (
+              {suggestions().map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
@@ -132,30 +161,58 @@ export default function SearchScreen({
         </div>
       ) : data.query ? (
         <>
-          <div className="mb-4 flex items-end justify-between">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className="eyebrow mb-1.5">Results</p>
+              <p className="eyebrow mb-1.5">{tr("Results", "نتیجه‌ها")}</p>
               <h2 className="text-[24px] font-semibold tracking-[-0.03em]">
-                {data.results.length + data.freeResults.length} matches for “{data.query}”
+                {tr(`${fa(total)} results for “${data.query}”`, `${fa(total)} نتیجه برای «${data.query}»`)}
               </h2>
             </div>
-            <span className="text-[11.5px] text-text-muted">{data.results.length} full · {data.freeResults.length} previews</span>
+            <span className="text-[11.5px] text-text-muted">
+              {tr(`${fa(data.results.length)} full · ${fa(data.freeResults.length)} previews`, `${fa(data.results.length)} کامل · ${fa(data.freeResults.length)} پیش‌نمایش`)}
+            </span>
           </div>
+
+          {artists.length > 0 ? (
+            <section className="mb-6">
+              <p className="eyebrow mb-2.5">{tr("Artists", "هنرمندها")}</p>
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {artists.slice(0, 8).map((artist) => (
+                  <button
+                    key={artist.id || artist.slug}
+                    type="button"
+                    className="w-[104px] shrink-0 rounded-md bg-ink-2 p-2.5 text-center transition-colors hover:bg-ink-4"
+                    onClick={() => navigate("artist", artist.slug)}
+                  >
+                    <ArtistAvatar artist={artist} size="medium" className="mx-auto aspect-square w-full" />
+                    <span className="mt-2 block truncate text-[12px] font-semibold">
+                      {artist.farsi_name || artist.name}
+                    </span>
+                    <span className="mt-0.5 block text-[10.5px] text-text-muted">{tr("Artist", "هنرمند")}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {top ? (
             <div className="glass-panel mb-6 flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
               <Cover track={top} size="large" className="h-[112px] w-[112px] shrink-0" />
               <div className="min-w-0 flex-1">
-                <span className="badge">Top result</span>
-                <h3 className="mt-2 truncate text-[22px] font-semibold tracking-[-0.02em]">{top.title}</h3>
+                <span className="badge">{tr("Top result", "بهترین نتیجه")}</span>
+                <h3 className="mt-2 truncate text-[22px] font-semibold tracking-[-0.02em]">
+                  {top.farsi_title || top.title}
+                </h3>
                 <p className="truncate text-[12.5px] text-text-secondary">{artistName(top)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className="btn btn-primary" onClick={() => play(top, data.results)}>
-                    Play now
+                    {tr("Play now", "همین حالا پخش کن")}
                   </button>
-                  <button type="button" className="btn" onClick={() => navigate("artist", top.artist.slug)}>
-                    Artist
-                  </button>
+                  {top.artist?.slug ? (
+                    <button type="button" className="btn" onClick={() => navigate("artist", top.artist.slug)}>
+                      {tr("Artist page", "صفحه‌ی هنرمند")}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -180,17 +237,17 @@ export default function SearchScreen({
           {!data.loading && data.results.length === 0 && !data.error ? (
             <EmptyState
               icon={Search}
-              title="Nothing on TapSeda for that"
-              body="Try a shorter word, a Farsi title, or one of the suggested searches. Free 30-second previews from Deezer and iTunes are searched too."
+              title={tr("Nothing found on TapSeda", "چیزی در تپ‌صدا پیدا نشد")}
+              body={tr("Try a shorter word, a Persian title or one of the suggested searches. 30-second previews are searchable too.", "یک کلمه‌ی کوتاه‌تر، عنوان فارسی یا یکی از جستجوهای پیشنهادی را امتحان کن. پیش‌نمایش‌های ۳۰ ثانیه‌ای هم جستجو می‌شوند.")}
             />
           ) : null}
 
           {data.freeResults.length > 0 ? (
             <div className="mt-8">
               <div className="mb-3">
-                <p className="eyebrow mb-1.5">Free previews</p>
-                <h3 className="text-[17px] font-semibold">Deezer and iTunes</h3>
-                <p className="text-[12px] text-text-secondary">Around 30 seconds each, no account needed.</p>
+                <p className="eyebrow mb-1.5">{tr("Free preview", "پیش‌نمایش رایگان")}</p>
+                <h3 className="text-[17px] font-semibold">{tr("Deezer & iTunes", "دیزر و آیتیونز")}</h3>
+                <p className="text-[12px] text-text-secondary">{tr("About 30 seconds of any track, no account needed.", "حدود ۳۰ ثانیه از هر آهنگ، بدون نیاز به حساب.")}</p>
               </div>
               <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white/[0.025]">
                 {data.freeResults.map((track, index) => (
@@ -213,10 +270,10 @@ export default function SearchScreen({
           <section>
             <div className="mb-3 flex items-center gap-2">
               <Clock3 size={15} className="text-text-muted" />
-              <h2 className="text-[15px] font-semibold">Recent searches</h2>
+              <h2 className="text-[15px] font-semibold">{tr("Recently played", "اخیراً گوش دادی")}</h2>
             </div>
             {history.length === 0 ? (
-              <p className="text-[12.5px] text-text-secondary">Nothing played yet. Search for an artist to begin.</p>
+              <p className="text-[12.5px] text-text-secondary">{tr("You haven't played anything yet. Search for an artist.", "هنوز چیزی پخش نکردی. اسم یک هنرمند را جستجو کن.")}</p>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white/[0.025]">
                 {history.slice(0, 5).map((entry, index) => (
@@ -237,26 +294,21 @@ export default function SearchScreen({
           <section>
             <div className="mb-3 flex items-center gap-2">
               <Sparkles size={15} className="text-accent-hover" />
-              <h2 className="text-[15px] font-semibold">Discover by mood</h2>
+              <h2 className="text-[15px] font-semibold">{tr("Browse by mood", "مرور بر اساس حال‌وهوا")}</h2>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               {data.categories.slice(0, 8).map((category) => (
                 <button
                   key={category.slug}
                   type="button"
-                  className="glass-soft flex items-center justify-between px-4 py-3 text-left text-[12.5px] font-medium hover:border-border-strong"
+                  className="glass-soft flex items-center justify-between px-4 py-3 text-right text-[12.5px] font-medium hover:border-border-strong"
                   onClick={() => navigate("category", category.slug)}
                 >
                   <span className="truncate">{category.name}</span>
-                  <span className="ml-2 text-[10px] text-text-muted">{category.artist_count}</span>
+                  <span className="mr-2 text-[10px] text-text-muted">{fa(category.artist_count)}</span>
                 </button>
               ))}
             </div>
-            {favorites.length > 0 ? (
-              <p className="mt-4 text-[11.5px] text-text-muted">
-                {favorites.length} favorites · {isPlaying ? "playing now" : "paused"}
-              </p>
-            ) : null}
           </section>
         </div>
       )}

@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Persian-first typeface. Vazirmatn ships with Latin glyphs, so numbers and
+   catalogue names stay legible while Persian text sits on the right grid. */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("./assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("./assets/fonts/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ============================================================
    SirW music â€” design tokens
    One brand, three presentation layers: Windows desktop app,
@@ -1225,6 +1242,49 @@ body {
 .track-row[data-active="true"] .text-text-primary,
 .track-row[data-active="true"] .text-accent-hover { color: var(--accent); }
 
+/* Spotify-style playlist table */
+.track-row[data-variant="table"] {
+  height: 56px;
+  border-radius: 4px;
+  grid-template-columns: 30px 40px minmax(0, 1fr) 92px;
+  gap: 12px;
+  padding-inline: 10px;
+}
+@media (min-width: 1024px) {
+  .track-row[data-variant="table"] {
+    grid-template-columns: 30px 40px minmax(0, 2.2fr) minmax(0, 1.4fr) 96px;
+  }
+}
+@media (min-width: 1280px) {
+  .track-row[data-variant="table"] {
+    grid-template-columns: 30px 40px minmax(0, 2.2fr) minmax(0, 1.4fr) 104px 108px;
+  }
+}
+
+.track-table-head {
+  display: grid;
+  grid-template-columns: 30px 40px minmax(0, 1fr) 92px;
+  gap: 12px;
+  padding: 6px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  color: var(--text-muted);
+  text-transform: none;
+}
+@media (min-width: 1024px) {
+  .track-table-head {
+    grid-template-columns: 30px 40px minmax(0, 2.2fr) minmax(0, 1.4fr) 96px;
+  }
+}
+@media (min-width: 1280px) {
+  .track-table-head {
+    grid-template-columns: 30px 40px minmax(0, 2.2fr) minmax(0, 1.4fr) 104px 108px;
+  }
+}
+
 .badge {
   background: var(--accent-soft);
   border-color: transparent;
@@ -1410,4 +1470,50 @@ input:not([type="range"]):not([type="checkbox"]):focus, textarea:focus, select:f
   .now-playing-mobile .now-playing-cover {
     border-radius: 8px;
   }
+}
+
+/* ============================================================
+   RTL — Persian layout corrections
+   Flex and grid follow `direction`, so the shells flip on their
+   own. These rules fix the physical offsets Tailwind emits.
+   ============================================================ */
+[dir="rtl"] body {
+  letter-spacing: 0;
+}
+[dir="rtl"] .app-sidebar {
+  margin: 8px 8px 8px 0;
+  border-right: 0;
+}
+[dir="rtl"] .app-rail {
+  margin: 8px 0 8px 8px;
+  border-left: 0;
+}
+[dir="rtl"] .text-left { text-align: right; }
+[dir="rtl"] .text-right { text-align: left; }
+[dir="rtl"] .lucide-arrow-left,
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-chevron-left,
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-skip-back,
+[dir="rtl"] .lucide-skip-forward,
+[dir="rtl"] .lucide-arrow-up-right {
+  transform: scaleX(-1);
+}
+[dir="rtl"] .search-pill {
+  text-align: right;
+  padding-left: 0.875rem !important;
+  padding-right: 2.5rem !important;
+}
+[dir="rtl"] .relative > svg.pointer-events-none {
+  left: auto;
+  right: 0.875rem;
+}
+[dir="rtl"] kbd {
+  right: auto;
+  left: 0.75rem;
+}
+[dir="rtl"] .track-row[data-variant="table"],
+[dir="rtl"] .track-table-head {
+  padding-left: 10px;
+  padding-right: 10px;
 }

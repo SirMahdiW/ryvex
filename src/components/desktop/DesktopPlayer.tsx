@@ -2,6 +2,7 @@ import { Maximize2 } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { usePlayer } from "../../context/PlayerContext";
 import { NowPlayingIdentity, QueueButton, SeekBar, TransportControls, VolumeControl } from "../player/Transport";
+import { tr } from "../../lib/i18n";
 
 export default function DesktopPlayer() {
   const { currentTrack, error, clearError } = usePlayer();
@@ -18,7 +19,7 @@ export default function DesktopPlayer() {
             className="max-w-[180px] truncate rounded-[6px] border border-danger/30 bg-danger/10 px-2 py-1 text-[10.5px] text-danger"
             title={error}
           >
-            Playback error — dismiss
+            {tr("Playback error — dismiss", "خطای پخش — ببند")}
           </button>
         ) : null}
       </div>
@@ -30,7 +31,13 @@ export default function DesktopPlayer() {
 
       <div className="flex flex-1 basis-1/3 items-center justify-end gap-2">
         <QueueButton />
-        <button type="button" className="icon-button" onClick={() => navigate("nowplaying")} aria-label="Full player" title="Full player">
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => navigate("nowplaying")}
+          aria-label={tr("Full player", "پخش‌کننده‌ی کامل")}
+          title={tr("Full player", "پخش‌کننده‌ی کامل")}
+        >
           <Maximize2 size={15} />
         </button>
         <VolumeControl />

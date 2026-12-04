@@ -52,6 +52,66 @@ pub async fn download_track(
     })
 }
 
+/// Read a track that was saved by `download_track` back into the webview. The
+/// bytes are returned as a raw IPC response so the JS side can build a Blob
+/// URL; this works on Android where the asset protocol is not enabled.
+#[tauri::command]
+pub async fn read_downloaded_track(
+    slug: String,
+    app: tauri::AppHandle,
+) -> Result<tauri::ipc::Response, String> {
+    let path = download_path(&app, &slug)?;
+    let bytes = std::fs::read(&path).map_err(|error| format!("could not read {slug}: {error}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+pub async fn delete_downloaded_track(slug: String, app: tauri::AppHandle) -> Result<(), String> {
+    let path = download_path(&app, &slug)?;
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn download_path(app: &tauri::AppHandle, slug: &str) -> Result<std::path::PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("downloads")
+        .join(format!("{slug}.m4a")))
+}
+
+/// Fetch any public TapSeda API path for the mobile webview, which cannot make
+/// cross-origin requests itself. `path` is relative to `/api/`.
+#[tauri::command]
+pub async fn api_get(path: String) -> Result<serde_json::Value, String> {
+    let clean = path.trim_start_matches('/');
+    let url = format!("https://api.tapseda.com/api/{clean}");
+    let client = reqwest::Client::builder()
+        .user_agent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        )
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .header("Referer", "https://tapseda.com/")
+        .send()
+        .await
+        .map_err(|error| format!("network error: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {} from the catalogue", response.status()));
+    }
+    response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| format!("could not parse the catalogue: {error}"))
+}
+
 #[tauri::command]
 pub async fn search_tracks(query: String, state: State<'_, AppState>) -> Result<Vec<Track>, String> {
     state

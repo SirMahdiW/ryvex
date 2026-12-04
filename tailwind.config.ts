@@ -42,17 +42,15 @@ export default {
       },
       fontFamily: {
         sans: [
+          "Vazirmatn",
           "Geist",
-          "Segoe UI Variable Display",
           "Segoe UI",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "SF Pro Text",
-          "Roboto",
+          "Noto Sans Arabic",
+          "Tahoma",
           "system-ui",
           "sans-serif",
         ],
-        mono: ["Geist Mono", "ui-monospace", "monospace"],
+        mono: ["Geist Mono", "Vazirmatn", "ui-monospace", "monospace"],
       },
       borderRadius: {
         xl: "8px",

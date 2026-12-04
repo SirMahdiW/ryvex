@@ -7,9 +7,12 @@ import "@fontsource/geist/700.css";
 import "@fontsource/geist-mono/400.css";
 import "./index.css";
 import App from "./App";
+import { LanguageProvider } from "./lib/i18n";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </React.StrictMode>,
 );

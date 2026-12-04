@@ -8,10 +8,11 @@ import {
   useState,
 } from "react";
 import type { ReactNode, RefObject } from "react";
-import { getStreamUrl } from "../lib/dataClient";
+import { getRelatedTracks, getStreamUrl } from "../lib/dataClient";
 import { blockAudioGraph, canProcessSource, ensureAudioGraph, isAudioGraphBlocked, isGraphReady, resumeAudioGraph } from "../lib/audioGraph";
 import type { Track } from "../types";
 import { useUser } from "./UserContext";
+import { tr } from "../lib/i18n";
 
 interface PlayerContextValue {
   currentTrack: Track | null;
@@ -121,7 +122,7 @@ export function PlayerProvider({
       } catch (cause) {
         if (token !== loadTokenRef.current) return;
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Could not start playback.");
+        setError(cause instanceof Error ? cause.message : tr("Could not start playback.", "پخش شروع نشد."));
       }
     },
     [audioRef, resolveOfflineUrl],
@@ -172,7 +173,7 @@ export function PlayerProvider({
       }
       void audio.play().catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Could not resume playback.");
+        setError(cause instanceof Error ? cause.message : tr("Could not resume playback.", "ادامه‌ی پخش ممکن نشد."));
       });
     } else {
       void start(currentRef.current);
@@ -259,6 +260,30 @@ export function PlayerProvider({
     setQueue(queueRef.current);
   }, []);
 
+  // When the queue runs out and autoplay is on, keep the session going with
+  // tracks related to what just finished instead of stopping dead.
+  const suggestBusyRef = useRef(false);
+  const extendWithSuggestions = useCallback(
+    async (seed: Track) => {
+      if (suggestBusyRef.current) return;
+      suggestBusyRef.current = true;
+      try {
+        const related = await getRelatedTracks(seed, 10);
+        const known = new Set(queueRef.current.map((item) => item.id));
+        const fresh = related.filter((item) => !known.has(item.id));
+        if (fresh.length === 0) return;
+        queueRef.current = [...queueRef.current, ...fresh];
+        setQueue(queueRef.current);
+        play(fresh[0], queueRef.current);
+      } catch {
+        // Suggestions are best-effort: the queue simply ends.
+      } finally {
+        suggestBusyRef.current = false;
+      }
+    },
+    [play],
+  );
+
   const next = useCallback(() => {
     const items = queueRef.current;
     const current = currentRef.current;
@@ -272,11 +297,12 @@ export function PlayerProvider({
     const position = items.findIndex((item) => item.id === current.id);
     const last = position === items.length - 1;
     if (last && !repeatRef.current) {
-      audioRef.current?.pause();
+      if (autoplayRef.current) void extendWithSuggestions(current);
+      else audioRef.current?.pause();
       return;
     }
     play(items[(position + 1) % items.length], items);
-  }, [audioRef, play]);
+  }, [audioRef, play, extendWithSuggestions]);
 
   const prev = useCallback(() => {
     const items = queueRef.current;
@@ -316,14 +342,14 @@ export function PlayerProvider({
         audio.currentTime = 0;
         void audio.play().catch((cause: unknown) => {
           console.error("Repeat playback failed", cause);
-          setError(cause instanceof Error ? cause.message : "Could not replay the track.");
+          setError(cause instanceof Error ? cause.message : tr("Could not replay the track.", "پخش دوباره‌ی آهنگ ممکن نشد."));
         });
         return;
       }
       if (autoplayRef.current) next();
     };
     const onError = () =>
-      setError("The audio file could not be played. It may be unavailable or region-locked.");
+      setError(tr("The audio file could not be played. It may be unavailable or region-locked.", "فایل صوتی پخش نشد. ممکن است در دسترس نباشد یا محدودیت منطقه‌ای داشته باشد."));
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("durationchange", onMeta);

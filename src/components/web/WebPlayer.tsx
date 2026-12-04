@@ -2,6 +2,7 @@ import { ChevronUp, ListMusic, Pause, Play, Volume2 } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { usePlayer } from "../../context/PlayerContext";
 import { NowPlayingIdentity, QueueButton, SeekBar, TransportControls } from "../player/Transport";
+import { tr } from "../../lib/i18n";
 
 /**
  * Fixed web player. Desktop browsers get the full transport; narrow browser
@@ -29,7 +30,7 @@ export default function WebPlayer() {
             type="button"
             className="play-fab h-10 w-10 sm:hidden"
             onClick={() => (currentTrack ? toggle() : navigate("browse"))}
-            aria-label={currentTrack ? (isPlaying ? "Pause" : "Play") : "Browse music"}
+            aria-label={currentTrack ? (isPlaying ? tr("Pause", "توقف") : tr("Play", "پخش")) : tr("Browse music", "کاوش موسیقی")}
           >
             {isPlaying ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
           </button>
@@ -39,12 +40,12 @@ export default function WebPlayer() {
               type="button"
               className="icon-button"
               onClick={() => navigate("nowplaying")}
-              aria-label="Open player"
-              title="Open player"
+              aria-label={tr("Open player", "باز کردن پخش‌کننده")}
+              title={tr("Open player", "باز کردن پخش‌کننده")}
             >
               <ChevronUp size={16} />
             </button>
-            <button type="button" className="icon-button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+            <button type="button" className="icon-button" onClick={toggleMute} aria-label={muted ? tr("Unmuted", "باصدا") : tr("Muted", "بی‌صدا")}>
               <Volume2 size={16} className={muted ? "text-text-muted" : ""} />
             </button>
             <input
@@ -55,7 +56,7 @@ export default function WebPlayer() {
               value={muted ? 0 : volume}
               onChange={(event) => setVolume(Number(event.target.value))}
               className="range w-[78px]"
-              aria-label="Volume"
+              aria-label={tr("Volume", "صدا")}
               style={{
                 background: `linear-gradient(90deg, var(--accent-hover) ${(muted ? 0 : volume) * 100}%, rgba(255,255,255,0.13) ${(muted ? 0 : volume) * 100}%)`,
               }}
@@ -65,7 +66,7 @@ export default function WebPlayer() {
             type="button"
             className="icon-button sm:hidden"
             onClick={() => navigate("queue")}
-            aria-label="Open queue"
+            aria-label={tr("Open queue", "باز کردن صف پخش")}
           >
             <ListMusic size={18} />
           </button>

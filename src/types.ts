@@ -1,4 +1,6 @@
 /** Field names mirror the live TapSeda JSON exactly (snake_case). */
+import { num, tr } from "./lib/i18n";
+
 export interface Artist {
   id: number;
   name: string;
@@ -119,6 +121,52 @@ export interface Playlist {
   created_at: number;
 }
 
+/** A curated playlist published by TapSeda (the `/playlist` site section). */
+export interface PublicPlaylist {
+  id: number;
+  name: string;
+  farsi_name: string | null;
+  slug: string;
+  description: string;
+  cover_url: string | null;
+  cover_thumbnail_url: string | null;
+  cover_medium_url: string | null;
+  cover_large_url: string | null;
+  items_count: number;
+  created_at: string | null;
+}
+
+export interface PublicPlaylistItem {
+  id: number;
+  added_at: string | null;
+  track: Track;
+}
+
+export interface PublicPlaylistDetail {
+  playlist: PublicPlaylist;
+  items: PublicPlaylistItem[];
+  count: number;
+  next: string | null;
+}
+
+/** A DJ / remixer from the `/mix` site section. */
+export interface Remixer {
+  id: number;
+  name: string;
+  farsi_name: string | null;
+  slug: string;
+  artist_slug: string | null;
+  is_verified: boolean;
+  track_count: number;
+  cover: {
+    thumbnail: string | null;
+    medium: string | null;
+    large: string | null;
+    placeholder: string | null;
+    is_portrait: boolean;
+  } | null;
+}
+
 /** Every destination in the app. */
 export type View =
   | "home"
@@ -127,6 +175,10 @@ export type View =
   | "library"
   | "playlists"
   | "playlist"
+  | "publicPlaylists"
+  | "publicPlaylist"
+  | "mixes"
+  | "mixer"
   | "favorites"
   | "downloads"
   | "categories"
@@ -258,11 +310,11 @@ export function formatTime(seconds: number): string {
 }
 
 export function formatLongTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "0 min";
+  if (!Number.isFinite(seconds) || seconds <= 0) return tr("0 min", "۰ دقیقه");
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.round((seconds % 3600) / 60);
-  if (hours > 0) return `${hours} hr ${minutes} min`;
-  return `${minutes} min`;
+  if (hours > 0) return tr(`${hours} hr ${minutes} min`, `${num(hours)} ساعت ${num(minutes)} دقیقه`);
+  return tr(`${minutes} min`, `${num(minutes)} دقیقه`);
 }
 
 export function artistName(track: Track): string {

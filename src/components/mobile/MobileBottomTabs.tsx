@@ -1,29 +1,32 @@
 import { Home, Library, Search, User } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import type { View } from "../../types";
+import { tr } from "../../lib/i18n";
 
 export type MobileTab = "home" | "search" | "library" | "profile";
 
-const TABS: Array<{ id: MobileTab; label: string; icon: typeof Home; views: View[] }> = [
-  { id: "home", label: "Home", icon: Home, views: ["home", "browse", "categories", "category", "artist", "album"] },
-  { id: "search", label: "Search", icon: Search, views: ["search"] },
-  { id: "library", label: "Library", icon: Library, views: ["library", "playlists", "playlist", "favorites", "downloads"] },
+function tabs(): Array<{ id: MobileTab; label: string; icon: typeof Home; views: View[] }> {
+  return [
+  { id: "home", label: tr("Home", "خانه"), icon: Home, views: ["home", "browse", "categories", "category", "artist", "album", "mixes", "mixer"] },
+  { id: "search", label: tr("Search", "جستجو"), icon: Search, views: ["search"] },
+  { id: "library", label: tr("Library", "کتابخانه"), icon: Library, views: ["library", "playlists", "playlist", "publicPlaylists", "publicPlaylist", "favorites", "downloads"] },
   {
     id: "profile",
-    label: "You",
+    label: tr("You", "تو"),
     icon: User,
     views: ["profile", "settings", "equalizer", "premium", "notifications", "queue", "history"],
   },
-];
+  ];
+}
 
 export default function MobileBottomTabs() {
   const { view, navigate } = useNav();
-  const active = TABS.find((tab) => tab.views.includes(view))?.id ?? "home";
+  const active = tabs().find((tab) => tab.views.includes(view))?.id ?? "home";
 
   return (
-    <nav className="mobile-tabbar" aria-label="Primary">
+    <nav className="mobile-tabbar" aria-label={tr("Main path", "مسیر اصلی")}>
       <div className="flex h-[58px] items-stretch">
-        {TABS.map(({ id, label, icon: Icon }) => {
+        {tabs().map(({ id, label, icon: Icon }) => {
           const current = active === id;
           return (
             <button

@@ -15,11 +15,13 @@ import {
   Volume2,
 } from "lucide-react";
 import JalebiBars from "../components/JalebiBars";
+import SuggestedShelf from "../components/SuggestedShelf";
 import { Cover } from "../components/ui";
 import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
 import { artistName, formatLongTime, formatTime, trackCover, trackDuration } from "../types";
+import { tr } from "../lib/i18n";
 
 export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?: boolean; onClose?: () => void }) {
   const {
@@ -53,12 +55,12 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-accent-soft text-accent-hover">
           <Music2 size={26} strokeWidth={1.6} />
         </span>
-        <h1 className="text-[22px] font-semibold tracking-[-0.03em]">Nothing playing</h1>
+        <h1 className="text-[22px] font-semibold tracking-[-0.03em]">{tr("Nothing is playing", "چیزی در حال پخش نیست")}</h1>
         <p className="max-w-sm text-[13px] leading-relaxed text-text-secondary">
-          Pick a track from home, search or your favorites to open the player.
+          {tr("To open the player, pick a track from Home, Search or Favorites.", "برای باز شدن پخش‌کننده، آهنگی را از خانه، جستجو یا علاقه‌مندی‌ها انتخاب کنید.")}
         </p>
         <button type="button" className="btn btn-primary" onClick={() => navigate("browse")}>
-          Browse music
+          {tr("Browse music", "مرور موسیقی")}
         </button>
       </div>
     );
@@ -82,7 +84,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
         step={0.1}
         value={Math.min(currentTime, total || 0)}
         onChange={(event) => seek(Number(event.target.value))}
-        aria-label="Seek"
+        aria-label={tr("Seek", "پیمایش زمان")}
         style={{
           background: `linear-gradient(to right, var(--accent-hover) 0%, var(--accent-hover) ${progress}%, rgba(255,255,255,0.13) ${progress}%, rgba(255,255,255,0.13) 100%)`,
         }}
@@ -98,14 +100,14 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     const big = size === "lg";
     return (
       <div className={`flex items-center justify-center ${big ? "gap-5" : "gap-4"}`}>
-        <button type="button" className="icon-button" data-active={shuffle} onClick={toggleShuffle} aria-label="Shuffle" aria-pressed={shuffle}>
+        <button type="button" className="icon-button" data-active={shuffle} onClick={toggleShuffle} aria-label={tr("Shuffle", "پخش تصادفی")} aria-pressed={shuffle}>
           <Shuffle size={big ? 19 : 18} />
         </button>
         <button
           type="button"
           className={`icon-button ${big ? "h-12 w-12" : "h-11 w-11"}`}
           onClick={prev}
-          aria-label="Previous track"
+          aria-label={tr("Previous track", "آهنگ قبلی")}
         >
           <SkipBack size={big ? 24 : 22} fill="currentColor" />
         </button>
@@ -113,7 +115,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           type="button"
           className={`play-fab ${big ? "h-[66px] w-[66px]" : "h-14 w-14"}`}
           onClick={toggle}
-          aria-label={isPlaying ? "Pause" : "Play"}
+          aria-label={isPlaying ? tr("Pause", "توقف") : tr("Play", "پخش")}
         >
           {isPlaying ? <Pause size={big ? 25 : 22} fill="currentColor" /> : <Play size={big ? 25 : 22} fill="currentColor" className="translate-x-[1px]" />}
         </button>
@@ -121,11 +123,11 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           type="button"
           className={`icon-button ${big ? "h-12 w-12" : "h-11 w-11"}`}
           onClick={next}
-          aria-label="Next track"
+          aria-label={tr("Next track", "آهنگ بعدی")}
         >
           <SkipForward size={big ? 24 : 22} fill="currentColor" />
         </button>
-        <button type="button" className="icon-button" data-active={repeat} onClick={toggleRepeat} aria-label="Repeat" aria-pressed={repeat}>
+        <button type="button" className="icon-button" data-active={repeat} onClick={toggleRepeat} aria-label={tr("Repeat", "تکرار")} aria-pressed={repeat}>
           <Repeat2 size={big ? 19 : 18} />
         </button>
       </div>
@@ -136,7 +138,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     <div className="mb-4 flex items-center justify-between gap-3 rounded-[10px] border border-danger/30 bg-danger/[0.08] px-3 py-2">
       <p className="min-w-0 flex-1 truncate text-[11.5px] text-danger">{error}</p>
       <button type="button" className="text-[11px] text-accent-hover" onClick={clearError}>
-        Dismiss
+        {tr("Close", "بستن")}
       </button>
     </div>
   ) : null;
@@ -151,14 +153,14 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
 
         <div className="safe-top relative z-10" />
         <div className="now-playing-mobile-header relative z-10 flex items-center justify-between px-3 py-2">
-          <button type="button" className="icon-button mobile-touch" onClick={onClose ?? (() => navigate("home"))} aria-label="Close player">
+          <button type="button" className="icon-button mobile-touch" onClick={onClose ?? (() => navigate("home"))} aria-label={tr("Close player", "بستن پخش‌کننده")}>
             <ChevronDown size={24} strokeWidth={1.8} />
           </button>
           <div className="flex flex-col items-center">
-            <p className="text-[9.5px] uppercase tracking-[0.18em] text-text-muted">Playing from</p>
-            <p className="text-[11.5px] font-medium text-text-primary">Your queue</p>
+            <p className="text-[9.5px] uppercase tracking-[0.18em] text-text-muted">{tr("Playing from", "در حال پخش از")}</p>
+            <p className="text-[11.5px] font-medium text-text-primary">{tr("Your queue", "صف شما")}</p>
           </div>
-          <button type="button" className="icon-button mobile-touch" onClick={() => navigate("queue")} aria-label="Open queue">
+          <button type="button" className="icon-button mobile-touch" onClick={() => navigate("queue")} aria-label={tr("Open queue", "باز کردن صف")}>
             <ListMusic size={20} strokeWidth={1.8} />
           </button>
         </div>
@@ -186,7 +188,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               className="icon-button mobile-touch"
               data-active={liked}
               onClick={() => toggleFavorite(currentTrack)}
-              aria-label={liked ? "Remove from favorites" : "Add to favorites"}
+              aria-label={liked ? tr("Remove from favorites", "حذف از علاقه‌مندی‌ها") : tr("Add to favorites", "افزودن به علاقه‌مندی‌ها")}
             >
               <Heart size={21} fill={liked ? "currentColor" : "none"} />
             </button>
@@ -201,29 +203,29 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               className="icon-button mobile-touch"
               onClick={() => void startDownload(currentTrack)}
               disabled={download?.status === "done" || download?.status === "downloading"}
-              aria-label="Download track"
+              aria-label={tr("Download track", "دانلود آهنگ")}
               data-active={download?.status === "done"}
             >
               <CloudDownload size={19} />
             </button>
             <span className="text-[10.5px] text-text-muted">
-              {currentTrack.is_preview ? "30-second preview" : "Full stream"} · {formatTime(total)}
+              {currentTrack.is_preview ? tr("30-second preview", "پیش‌نمایش ۳۰ ثانیه‌ای") : tr("Full stream", "پخش کامل")} · {formatTime(total)}
             </span>
-            <button type="button" className="icon-button mobile-touch" onClick={() => navigate("equalizer")} aria-label="Open equalizer">
+            <button type="button" className="icon-button mobile-touch" onClick={() => navigate("equalizer")} aria-label={tr("Open equalizer", "باز کردن اکولایزر")}>
               <SlidersHorizontal size={19} />
             </button>
           </div>
 
           <div className="mt-7">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-muted">Up next</h2>
+              <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-muted">{tr("Play next", "پخش بعدی")}</h2>
               <button type="button" className="text-[11.5px] text-text-secondary" onClick={() => navigate("queue")}>
-                Queue · {queue.length}
+                {tr("Queue", "صف")} · {queue.length}
               </button>
             </div>
             {upcoming.length === 0 ? (
               <p className="rounded-[10px] border border-dashed border-border-subtle px-3 py-4 text-[11.5px] leading-relaxed text-text-muted">
-                Nothing else queued. Pick another track to keep going.
+                {tr("Nothing else in the queue. Pick another track to keep the music going.", "چیز دیگری در صف نیست. آهنگ دیگری انتخاب کنید تا پخش ادامه یابد.")}
               </p>
             ) : (
               <ul className="flex flex-col">
@@ -246,6 +248,10 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               </ul>
             )}
           </div>
+
+          <div className="mt-7">
+            <SuggestedShelf seed={currentTrack} mobile limit={8} />
+          </div>
         </div>
       </div>
     );
@@ -264,18 +270,18 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button type="button" className="btn btn-ghost" onClick={() => navigate("home")}>
-              <ArrowLeft size={14} /> Home
+              <ArrowLeft size={14} /> {tr("Home", "خانه")}
             </button>
             <span className="flex items-center gap-2">
               <JalebiBars active={isPlaying} />
-              <span className="kicker">Now playing</span>
+              <span className="kicker">{tr("Playing", "در حال پخش")}</span>
             </span>
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label="Open queue">
+            <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label={tr("Open queue", "باز کردن صف")}>
               <ListMusic size={17} />
             </button>
-            <button type="button" className="icon-button" onClick={() => navigate("equalizer")} aria-label="Open equalizer">
+            <button type="button" className="icon-button" onClick={() => navigate("equalizer")} aria-label={tr("Open equalizer", "باز کردن اکولایزر")}>
               <SlidersHorizontal size={17} />
             </button>
           </div>
@@ -308,7 +314,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                   className="icon-button"
                   data-active={liked}
                   onClick={() => toggleFavorite(currentTrack)}
-                  aria-label={liked ? "Remove from favorites" : "Add to favorites"}
+                  aria-label={liked ? tr("Remove from favorites", "حذف از موردعلاقه‌ها") : tr("Add to favorites", "افزودن به موردعلاقه‌ها")}
                 >
                   <Heart size={18} fill={liked ? "currentColor" : "none"} />
                 </button>
@@ -317,7 +323,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                   className="icon-button"
                   onClick={() => void startDownload(currentTrack)}
                   disabled={download?.status === "done" || download?.status === "downloading"}
-                  aria-label="Download track"
+                  aria-label={tr("Download track", "دانلود آهنگ")}
                 >
                   <CloudDownload size={18} />
                 </button>
@@ -328,7 +334,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
             <div className="mt-4">{transport("md")}</div>
 
             <div className="mt-4 flex items-center gap-3">
-              <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label="Mute">
+              <button type="button" className="icon-button h-8 w-8" onClick={toggleMute} aria-label={tr("Muted", "بی‌صدا")}>
                 <Volume2 size={15} className={muted ? "text-text-muted" : ""} />
               </button>
               <input
@@ -339,7 +345,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                 step={0.01}
                 value={muted ? 0 : volume}
                 onChange={(event) => setVolume(Number(event.target.value))}
-                aria-label="Volume"
+                aria-label={tr("Volume", "صدا")}
                 style={{
                   background: `linear-gradient(to right, var(--accent-hover) 0%, var(--accent-hover) ${(muted ? 0 : volume) * 100}%, rgba(255,255,255,0.13) ${(muted ? 0 : volume) * 100}%, rgba(255,255,255,0.13) 100%)`,
                 }}
@@ -351,13 +357,13 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           <div className="space-y-4">
             <section className="now-playing-panel rounded-[14px] border border-border-subtle bg-ink-2 p-4">
               <div className="mb-2 flex items-center justify-between">
-                <p className="kicker">Up next</p>
+                <p className="kicker">{tr("Play next", "پخش بعدی")}</p>
                 <button type="button" className="text-[11.5px] text-text-secondary transition-colors hover:text-text-primary" onClick={() => navigate("queue")}>
-                  Full queue ({queue.length})
+                  {tr(`Full queue (${queue.length})`, `صف کامل (${queue.length})`)}
                 </button>
               </div>
               {upcoming.length === 0 ? (
-                <p className="px-1 py-2 text-[12px] text-text-secondary">Nothing else in the queue. Pick a track to keep going.</p>
+                <p className="px-1 py-2 text-[12px] text-text-secondary">{tr("Nothing else in the queue. Pick a track to keep the music going.", "چیز دیگری در صف نیست. یک آهنگ انتخاب کن تا پخش ادامه پیدا کند.")}</p>
               ) : (
                 <ul className="flex flex-col">
                   {upcoming.slice(0, 7).map((track, index) => (
@@ -381,30 +387,32 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               )}
             </section>
 
+            <SuggestedShelf seed={currentTrack} limit={10} />
+
             <section className="rounded-[14px] border border-border-subtle bg-ink-2 p-4">
-              <p className="kicker mb-2">About this track</p>
+              <p className="kicker mb-2">{tr("About this track", "درباره‌ی این آهنگ")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
-                {currentTrack.artist.is_verified ? "Verified artist on TapSeda. " : ""}
-                {currentTrack.play_count?.toLocaleString() ?? "—"} plays and{" "}
-                {currentTrack.like_count?.toLocaleString() ?? "—"} likes on the public catalogue.
-                {currentTrack.release_date_shamsi ? ` Released ${currentTrack.release_date_shamsi}.` : ""}
+                {currentTrack.artist.is_verified ? tr("Verified artist on TapSeda. ", "هنرمند تأییدشده در TapSeda. ") : ""}
+                {tr(`${currentTrack.play_count?.toLocaleString() ?? "—"} plays and `, `${currentTrack.play_count?.toLocaleString() ?? "—"} پخش و`)}{" "}
+                {tr(`${currentTrack.like_count?.toLocaleString() ?? "—"} likes in the public catalogue.`, `${currentTrack.like_count?.toLocaleString() ?? "—"} لایک در کاتالوگ عمومی.`)}
+                {currentTrack.release_date_shamsi ? tr(` Released ${currentTrack.release_date_shamsi}.`, ` انتشار ${currentTrack.release_date_shamsi}.`) : ""}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className="btn" onClick={() => navigate("artist", currentTrack.artist.slug)}>
-                  Artist
+                  {tr("Artist", "هنرمند")}
                 </button>
                 <button type="button" className="btn" onClick={() => navigate("album", currentTrack.slug)}>
-                  Release
+                  {tr("Release", "انتشار")}
                 </button>
                 <button type="button" className="btn" onClick={() => navigate("equalizer")}>
-                  Equalizer
+                  {tr("Equalizer", "اکولایزر")}
                 </button>
               </div>
             </section>
 
             <div className="now-playing-queue-meta flex items-center justify-between rounded-[12px] border border-border-subtle px-4 py-3 text-[11.5px] text-text-secondary">
               <span>
-                {queue.length} in queue · {formatLongTime(queue.reduce((sum, track) => sum + trackDuration(track), 0))}
+                {tr(`${queue.length} in queue · ${formatLongTime(queue.reduce((sum, track) => sum + trackDuration(track), 0))}`, `${queue.length} در صف · ${formatLongTime(queue.reduce((sum, track) => sum + trackDuration(track), 0))}`)}
               </span>
               <JalebiBars active={isPlaying} />
             </div>

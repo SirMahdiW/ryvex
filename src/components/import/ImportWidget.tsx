@@ -14,6 +14,7 @@ import {
 import { awaitImportJob, startImportJob } from "../../lib/dataClient";
 import type { AppData, PlaylistImport, SpotifyRef, Track } from "../../types";
 import { usePlatform } from "../../platform";
+import { tr } from "../../lib/i18n";
 
 type Provider = "spotify" | "soundcloud";
 
@@ -73,7 +74,7 @@ function buildRows(result: PlaylistImport | null, retried: Record<string, RetryS
     rows.push({
       key: `track-${track.source}-${track.id}`,
       title: track.title,
-      artist: track.artist?.name ?? "Unknown artist",
+      artist: track.artist?.name ?? tr("Unknown artist", "هنرمند ناشناخته"),
       durationMs: trackDurationMs(track),
       artwork: artworkFor(track),
       status: track.source === "tapseda" ? "catalogue" : "preview",
@@ -86,13 +87,13 @@ function buildRows(result: PlaylistImport | null, retried: Record<string, RetryS
     rows.push({
       key: `miss-${ref.index ?? `${ref.title}-${ref.artist}`}`,
       title: ref.title,
-      artist: ref.artist || "Unknown artist",
+      artist: ref.artist || tr("Unknown artist", "هنرمند ناشناخته"),
       durationMs: ref.duration_ms,
       artwork: null,
       status: "failed",
       track: null,
       index: typeof ref.index === "number" ? ref.index : null,
-      reason: "No confident match in the catalogue or the preview providers.",
+      reason: tr("No confident match in the catalogue or the preview providers.", "هیچ هم‌مطابقتی در کاتالوگ یا پیش‌نمایش‌ها پیدا نشد."),
     });
   }
   return rows.map((row) => {
@@ -146,17 +147,17 @@ export default function ImportWidget({ data }: { data: AppData }) {
     if (importing.error) return importing.error;
     switch (importing.phase) {
       case "resolving":
-        return "Reading the playlist from the provider…";
+        return tr("Reading the playlist from the provider…", "در حال خواندن پلی‌لیست از ارائه‌دهنده…");
       case "matching":
-        return "Matching every row against the TapSeda catalogue…";
+        return tr("Matching every row against the TapSeda catalogue…", "در حال تطبیق همه‌ی ردیف‌ها با کاتالوگ تپ‌صدا…");
       case "acquiring":
-        return "Acquiring 30-second previews for the remaining rows…";
+        return tr("Acquiring 30-second previews for the remaining rows…", "در حال آماده‌سازی پیش‌نمایش‌های ۳۰ ثانیه برای ردیف‌های باقی‌مانده…");
       case "done":
-        return "Import complete.";
+        return tr("Import complete.", "وارد کردن کامل شد.");
       case "queued":
-        return "Queued…";
+        return tr("Queued…", "در صف قرار گرفت…");
       default:
-        return "Working on it…";
+        return tr("Working on it…", "در حال کار…");
     }
   })();
 
@@ -188,7 +189,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
         [row.key]: {
           pending: false,
           track: null,
-          error: error instanceof Error && error.message ? error.message : "The retry could not be completed.",
+          error: error instanceof Error && error.message ? error.message : tr("The retry could not be completed.", "تلاش دوباره برای این ردیف کامل نشد."),
         },
       }));
     }
@@ -199,27 +200,27 @@ export default function ImportWidget({ data }: { data: AppData }) {
     if (retry?.pending) {
       return (
         <span className="badge badge-neutral">
-          <Loader2 size={10} className="animate-spin" /> Retrying
+          <Loader2 size={10} className="animate-spin" /> {tr("Retrying", "تلاش مجدد")}
         </span>
       );
     }
     if (row.status === "catalogue") {
       return (
         <span className="badge" style={{ background: "rgba(74, 222, 128, 0.12)", color: "var(--success)" }}>
-          <Check size={10} /> Available
+          <Check size={10} /> {tr("Available", "قابل پخش")}
         </span>
       );
     }
     if (row.status === "preview") {
       return (
         <span className="badge" style={{ background: meta?.soft ?? "var(--accent-soft)", color: accent }}>
-          <Check size={10} /> Downloaded · 30s
+          <Check size={10} /> {tr("Downloaded · 30s", "دانلود شد · ۳۰ ثانیه")}
         </span>
       );
     }
     return (
       <span className="badge" style={{ background: "rgba(248, 113, 113, 0.12)", color: "var(--danger)" }}>
-        <XCircle size={10} /> Failed
+        <XCircle size={10} /> {tr("Failed", "ناموفق")}
       </span>
     );
   };
@@ -227,7 +228,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
   return (
     <section
       className={`glass-panel screen-enter min-w-0 ${isMobile ? "p-4" : "p-5 sm:p-6"}`}
-      aria-label="Import a playlist"
+      aria-label={tr("Import a playlist", "ورود به پلی‌لیست")}
       data-testid="import-widget"
     >
       <div className="flex items-start gap-3">
@@ -239,7 +240,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className={isMobile ? "text-[15px] font-semibold" : "text-[16px] font-semibold"}>Import a playlist</h3>
+            <h3 className={isMobile ? "text-[15px] font-semibold" : "text-[16px] font-semibold"}>{tr("Import a playlist", "ورود به پلی‌لیست")}</h3>
             {meta ? (
               <span
                 className="badge"
@@ -250,8 +251,10 @@ export default function ImportWidget({ data }: { data: AppData }) {
             ) : null}
           </div>
           <p className="mt-1 text-[12.5px] leading-relaxed text-text-secondary">
-            Public Spotify or SoundCloud playlists, matched against the catalogue. Unmatched rows are listed, never
-            invented.
+            {tr(
+              "Public Spotify or SoundCloud playlists, matched against the catalogue. Unmatched rows are listed, never invented.",
+              "پلی‌لیست‌های عمومی اسپاتیفای یا ساندکلاد، مطابق با کاتالوگ. ردیف‌های نامطابق فهرست می‌شوند، هرگز از خود ساخته نمی‌شوند.",
+            )}
           </p>
         </div>
       </div>
@@ -262,19 +265,19 @@ export default function ImportWidget({ data }: { data: AppData }) {
           style={provider ? { borderColor: `${accent}55` } : undefined}
           value={localUrl}
           onChange={(event) => setLocalUrl(event.target.value)}
-          placeholder="Spotify or SoundCloud playlist link"
-          aria-label="Playlist URL"
+          placeholder={tr("Spotify or SoundCloud playlist link", "لینک پلی‌لیست از Spotify یا SoundCloud")}
+          aria-label={tr("Playlist URL", "آدرس پلی‌لیست")}
           disabled={importing.loading}
         />
         <button type="submit" className="btn btn-primary h-10 px-4" disabled={importing.loading}>
           {importing.loading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-          {importing.loading ? "Importing" : "Import"}
+          {importing.loading ? tr("Importing…", "در حال وارد کردن…") : tr("Import", "وارد کن")}
         </button>
       </form>
 
       {!importing.loading && !result && !importing.error && provider ? (
         <p className="mt-2 text-[11px] text-text-muted">
-          {meta?.label} link detected. Every row is checked against the catalogue before anything is added.
+          {tr(`${meta?.label} link detected. Every row is checked against the catalogue before anything is added.`, `${meta?.label} تشخیص داده شد. همه‌ی ردیف‌ها پیش از افزودن با کاتالوگ بررسی می‌شوند.`)}
         </p>
       ) : null}
 
@@ -289,7 +292,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
                 className="mt-1.5 text-[11.5px] font-medium text-accent-hover"
                 onClick={() => data.runImport(importing.url)}
               >
-                Try again
+                {tr("Try again", "تلاش دوباره")}
               </button>
             ) : null}
           </div>
@@ -318,7 +321,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
             />
           </div>
           <p className="mt-1.5 text-[11px] text-text-muted">
-            {totalRows > 0 ? `${doneRows} of ${totalRows} rows ready` : "Preparing the playlist…"}
+            {totalRows > 0 ? tr(`${doneRows} of ${totalRows} rows ready`, `${doneRows} از ${totalRows} ردیف آماده است`) : tr("Preparing the playlist…", "در حال آماده‌سازی پلی‌لیست…")}
           </p>
         </div>
       ) : null}
@@ -345,8 +348,8 @@ export default function ImportWidget({ data }: { data: AppData }) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-semibold text-text-primary">{result.name}</p>
               <p className="mt-0.5 truncate text-[12px] text-text-secondary">
-                {result.creator ? `By ${result.creator} · ` : ""}
-                {matched} of {result.total} tracks matched
+                {result.creator ? tr(`By ${result.creator} · `, `ساخته‌ی ${result.creator} · `) : ""}
+                {matched} {tr("of", "از")} {result.total} {tr("tracks matched", "قطعه مطابقت داشت")}
               </p>
             </div>
           </div>
@@ -354,17 +357,17 @@ export default function ImportWidget({ data }: { data: AppData }) {
           <div className="mt-3 grid grid-cols-3 gap-2">
             <div className="glass-soft px-3 py-2">
               <p className="text-[15px] font-semibold text-text-primary">{matched}</p>
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">Matched</p>
+              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">{tr("Matched", "مطابقت")}</p>
             </div>
             <div className="glass-soft px-3 py-2">
               <p className="text-[15px] font-semibold" style={{ color: accent }}>
                 {previews}
               </p>
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">Previews</p>
+              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">{tr("Preview", "پیش‌نمایش")}</p>
             </div>
             <div className="glass-soft px-3 py-2">
               <p className="text-[15px] font-semibold text-text-primary">{unmatched}</p>
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">Unmatched</p>
+              <p className="text-[10px] uppercase tracking-[0.12em] text-text-muted">{tr("Unmatched", "بدون مطابقت")}</p>
             </div>
           </div>
         </div>
@@ -418,8 +421,8 @@ export default function ImportWidget({ data }: { data: AppData }) {
                     className="icon-button h-8 w-8 shrink-0"
                     onClick={() => void retryRow(row)}
                     disabled={retried[row.key]?.pending || row.index === null}
-                    aria-label={`Retry ${row.title}`}
-                    title="Retry this row"
+                    aria-label={tr(`Retry ${row.title}`, `تلاش دوباره برای ${row.title}`)}
+                    title={tr("Retry this row", "تلاش دوباره برای این ردیف")}
                   >
                     <RefreshCw size={13} className={retried[row.key]?.pending ? "animate-spin" : undefined} />
                   </button>
@@ -434,11 +437,10 @@ export default function ImportWidget({ data }: { data: AppData }) {
         <p className="mt-3 text-[11.5px] leading-relaxed text-text-muted">
           {unmatched > 0 ? (
             <>
-              <CircleAlert size={12} className="mr-1 inline" /> {unmatched} row(s) could not be confirmed and were not
-              substituted with similar songs. Previews are 30-second clips from legal public APIs.
+              <CircleAlert size={12} className="mr-1 inline" /> {tr(`${unmatched} rows could not be confirmed and were not substituted with similar songs. Previews are 30-second clips from legal public APIs.`, `${unmatched} ردیف تأیید نشد و با آهنگ‌های مشابه جایگزین نشد. پیش‌نمایش‌ها کلیپ‌های ۳۰ ثانیه‌ای از APIهای عمومی قانونی هستند.`)}
             </>
           ) : (
-            <>Every row was matched. Previews are 30-second clips from legal public APIs.</>
+            <>{tr("Every row was matched. Previews are 30-second clips from legal public APIs.", "همه‌ی ردیف‌ها مطابقت داشتند. پیش‌نمایش‌ها کلیپ‌های ۳۰ ثانیه‌ای از APIهای عمومی قانونی هستند.")}</>
           )}
         </p>
       ) : null}

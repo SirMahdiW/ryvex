@@ -30,7 +30,10 @@ pub fn run() {
             commands::import_soundcloud_playlist,
             commands::start_import_job,
             commands::get_import_job,
-            commands::download_track
+            commands::download_track,
+            commands::read_downloaded_track,
+            commands::delete_downloaded_track,
+            commands::api_get
         ])
         .run(tauri::generate_context!())
         .expect("error while running tapseda-player");

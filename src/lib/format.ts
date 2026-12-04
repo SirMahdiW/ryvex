@@ -2,6 +2,8 @@
  * Deterministic graphite and lime gradients for generated artwork.
  * Muted, low-noise variations keep missing covers inside the brand.
  */
+import { isPersian, num, tr } from "./i18n";
+
 export const GRADIENTS = [
   "linear-gradient(140deg, #1f1f1f 0%, #1ed760 100%)",
   "linear-gradient(140deg, #121212 0%, #12833a 100%)",
@@ -37,11 +39,11 @@ export function formatBytes(bytes: number): string {
 export function relativeTime(timestamp: number): string {
   const diff = Date.now() - timestamp;
   const minutes = Math.round(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return tr("just now", "همین حالا");
+  if (minutes < 60) return tr(`${minutes} min ago`, `${num(minutes)} دقیقه پیش`);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
+  if (hours < 24) return tr(`${hours} hr ago`, `${num(hours)} ساعت پیش`);
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days} d ago`;
-  return new Date(timestamp).toLocaleDateString();
+  if (days < 30) return tr(`${days} d ago`, `${num(days)} روز پیش`);
+  return new Date(timestamp).toLocaleDateString(isPersian() ? "fa-IR" : "en-US");
 }

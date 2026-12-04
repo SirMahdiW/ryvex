@@ -22,13 +22,16 @@ import { getArtistTracks, getCategoryArtists, getTrack, DataError } from "../lib
 import { gradientFor, initials } from "../lib/format";
 import type { AppData, Artist, Track } from "../types";
 import { albumTitle, artistImage, formatLongTime } from "../types";
+import { tr } from "../lib/i18n";
 
-const ORDERS = [
-  { value: "-play_count", label: "Most played" },
-  { value: "-release_date", label: "Newest" },
-  { value: "-like_count", label: "Most liked" },
-  { value: "title", label: "Title A-Z" },
-];
+function orders() {
+  return [
+  { value: "-play_count", label: tr("Most played", "پرشنیده‌ترین") },
+  { value: "-release_date", label: tr("Newest", "جدیدترین") },
+  { value: "-like_count", label: tr("Most popular", "محبوب‌ترین") },
+  { value: "title", label: tr("Title (A–Z)", "عنوان (الف تا ی)") },
+  ];
+}
 
 export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?: boolean }) {
   const { play, currentTrack } = usePlayer();
@@ -43,18 +46,18 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
   return (
     <div className="screen-enter space-y-6">
       <ScreenHeader
-        eyebrow="Explore"
-        title="Browse catalogue"
-        subtitle={`${data.browseCount.toLocaleString()} tracks in the live TapSeda catalogue. Sort, filter by genre and keep digging.`}
+        eyebrow={tr("Browse", "کاوش")}
+        title={tr("Browse the catalogue", "مرور کاتالوگ")}
+        subtitle={tr(`${data.browseCount.toLocaleString()} tracks in the live TapSeda catalogue. Sort, filter by genre and keep exploring.`, `${data.browseCount.toLocaleString()} قطعه در کاتالوگ زندهٔ TapSeda. مرتب کن، بر اساس سبک فیلتر کن و کاوش را ادامه بده.`)}
         actions={
           <label className="relative">
-            <span className="sr-only">Sort catalogue</span>
+            <span className="sr-only">{tr("Sort catalogue", "مرتب‌سازی کاتالوگ")}</span>
             <select
               className="search-pill h-9 appearance-none py-0 pl-3 pr-9 text-[12px]"
               value={data.browseOrder}
               onChange={(event) => data.setBrowseOrder(event.target.value)}
             >
-              {ORDERS.map((order) => (
+              {orders().map((order) => (
                 <option key={order.value} value={order.value} className="bg-bg-elevated">
                   {order.label}
                 </option>
@@ -71,14 +74,14 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
           className="search-pill w-full pl-10 text-[12.5px]"
           value={term}
           onChange={(event) => setTerm(event.target.value)}
-          placeholder="Filter the loaded tracks"
-          aria-label="Filter loaded tracks"
+          placeholder={tr("Filter uploaded tracks", "فیلتر قطعه‌های بارگذاری‌شده")}
+          aria-label={tr("Filter uploaded tracks", "فیلتر قطعه‌های بارگذاری‌شده")}
         />
       </div>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="chip" data-active={data.browseFilter.kind === "all"} onClick={() => data.openBrowse()}>
-          All tracks
+          {tr("All tracks", "همهٔ قطعه‌ها")}
         </button>
         {data.categories.map((category) => (
           <button
@@ -115,20 +118,20 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
           ))}
         </div>
       ) : (
-        <EmptyState icon={Disc3} title="Nothing on this page" body="Try another genre, clear the filter or load more results." />
+        <EmptyState icon={Disc3} title={tr("Nothing on this page", "چیزی در این صفحه نیست")} body={tr("Try another genre, clear the filter or load more results.", "سبک دیگری را امتحان کن، فیلتر را پاک کن یا نتایج بیشتری بارگذاری کن.")} />
       )}
 
       {data.browseFilter.kind !== "category" && data.browseTracks.length < data.browseCount ? (
         <button type="button" className="btn" onClick={data.loadMoreBrowse} disabled={data.loading}>
-          {data.loading ? <Loader2 size={14} className="animate-spin" /> : null} Load more
+          {data.loading ? <Loader2 size={14} className="animate-spin" /> : null} {tr("Load more", "بارگذاری بیشتر")}
         </button>
       ) : null}
 
       {!mobile && data.trends.length > 0 ? (
         <section className="pt-2">
           <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-[15px] font-semibold tracking-[-0.02em]">Trending artists</h2>
-            <span className="text-[11px] text-text-muted">Rising this month</span>
+            <h2 className="text-[15px] font-semibold tracking-[-0.02em]">{tr("Trending artists", "هنرمندان پرطرفدار")}</h2>
+            <span className="text-[11px] text-text-muted">{tr("Rising this month", "در حال اوج گرفتن این ماه")}</span>
           </div>
           <div className="flex gap-4 overflow-x-auto pb-1">
             {data.trends.slice(0, 8).map((artist) => {
@@ -173,9 +176,9 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
   return (
     <div className="screen-enter space-y-7">
       <ScreenHeader
-        eyebrow="Genres & moods"
-        title="Categories"
-        subtitle="Every genre TapSeda publishes, with the artists inside each one."
+        eyebrow={tr("Genres and moods", "سبک‌ها و حال‌وهوا")}
+        title={tr("Categories", "دسته‌بندی‌ها")}
+        subtitle={tr("Every genre TapSeda publishes, with the artists in each one.", "همهٔ سبک‌هایی که TapSeda منتشر می‌کند، همراه با هنرمندان هر کدام.")}
         actions={
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" size={14} />
@@ -183,14 +186,14 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
               className="search-pill h-10 w-full pl-10 text-[12px] sm:w-64"
               value={term}
               onChange={(event) => setTerm(event.target.value)}
-              placeholder="Filter genres"
-              aria-label="Filter genres"
+              placeholder={tr("Filter genres", "فیلتر سبک‌ها")}
+              aria-label={tr("Filter genres", "فیلتر سبک‌ها")}
             />
           </div>
         }
       />
       {shown.length === 0 ? (
-        <EmptyState icon={Disc3} title="No matching genre" body="Clear the filter to see all categories." />
+        <EmptyState icon={Disc3} title={tr("No matching genre", "سبکی یافت نشد")} body={tr("Clear the filter to see all categories.", "فیلتر را پاک کن تا همهٔ دسته‌بندی‌ها را ببینی.")} />
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((category) => (
@@ -209,7 +212,7 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
                   {category.farsi_name ? (
                     <span className="block truncate text-[11px] text-white/70">{category.farsi_name}</span>
                   ) : null}
-                  <span className="mt-1 block text-[10.5px] text-white/60">{category.artist_count} artists</span>
+                  <span className="mt-1 block text-[10.5px] text-white/60">{tr(`${category.artist_count} artists`, `${category.artist_count} هنرمند`)}</span>
                 </span>
               </span>
             </button>
@@ -242,7 +245,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
         setPage(1);
       })
       .catch((cause) => {
-        if (alive) setError(cause instanceof DataError ? cause.message : "Could not load this genre.");
+        if (alive) setError(cause instanceof DataError ? cause.message : tr("Could not load this genre.", "این سبک بارگذاری نشد."));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -259,27 +262,27 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
         setArtists((current) => [...current, ...body.results]);
         setPage((current) => current + 1);
       })
-      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load more artists."))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : tr("Could not load more artists.", "هنرمندان بیشتری بارگذاری نشد.")))
       .finally(() => setLoading(false));
   };
 
   return (
     <div className="screen-enter space-y-6">
       <button type="button" className="btn" onClick={() => navigate("categories")}>
-        <ArrowLeft size={14} /> Categories
+        <ArrowLeft size={14} /> {tr("Categories", "دسته‌بندی‌ها")}
       </button>
       <div className="hero">
         <div className="relative z-10 flex flex-col justify-between gap-6 p-7 sm:flex-row sm:items-end sm:p-9">
           <div>
-            <p className="eyebrow mb-2">Genre</p>
+            <p className="eyebrow mb-2">{tr("Genre", "سبک")}</p>
             <h1 className="text-[36px] font-semibold leading-none tracking-[-0.04em]">{category?.name ?? slug}</h1>
             <p className="mt-2 max-w-[520px] text-[12.5px] text-white/70">
-              {category?.description || "Artists published by TapSeda in this genre."}
+              {category?.description || tr("Artists published by TapSeda in this genre.", "هنرمندانی که TapSeda در این سبک منتشر کرده است.")}
             </p>
-            <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{count || category?.artist_count} artists</p>
+            <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{tr(`${count || category?.artist_count} artists`, `${count || category?.artist_count} هنرمند`)}</p>
           </div>
           <button type="button" className="btn btn-primary btn-lg self-start" onClick={() => navigate("browse")}>
-            <Play size={15} fill="currentColor" /> Play catalogue
+            <Play size={15} fill="currentColor" /> {tr("Play catalogue", "پخش کاتالوگ")}
           </button>
         </div>
       </div>
@@ -296,7 +299,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
           ))}
         </div>
       ) : artists.length === 0 ? (
-        <EmptyState icon={Disc3} title="No artists in this genre" body="The genre exists but has no published artists right now." />
+        <EmptyState icon={Disc3} title={tr("No artists in this genre", "هیچ هنرمندی در این سبک نیست")} body={tr("The genre exists but has no published artists right now.", "این سبک وجود دارد اما در حال حاضر هنرمند منتشرشده‌ای ندارد.")} />
       ) : (
         <div className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 lg:grid-cols-6">
           {artists.map((artist) => (
@@ -324,10 +327,10 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
 
       {artists.length < count ? (
         <button type="button" className="btn" onClick={loadMore} disabled={loading}>
-          {loading ? <Loader2 size={14} className="animate-spin" /> : null} Load more
+          {loading ? <Loader2 size={14} className="animate-spin" /> : null} {tr("Load more", "بارگذاری بیشتر")}
         </button>
       ) : null}
-      {mobile ? <p className="text-[11px] text-text-muted">{artists.length} artists loaded</p> : null}
+      {mobile ? <p className="text-[11px] text-text-muted">{tr(`${artists.length} artists loaded`, `${artists.length} هنرمند بارگذاری شد`)}</p> : null}
     </div>
   );
 }
@@ -356,7 +359,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
         setPage(1);
       })
       .catch((cause) => {
-        if (alive) setError(cause instanceof DataError ? cause.message : "Could not load this artist.");
+        if (alive) setError(cause instanceof DataError ? cause.message : tr("Could not load this artist.", "این هنرمند بارگذاری نشد."));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -382,7 +385,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
   return (
     <div className="screen-enter space-y-7">
       <button type="button" className="btn" onClick={() => navigate("browse")}>
-        <ArrowLeft size={14} /> Back
+        <ArrowLeft size={14} /> {tr("Back", "بازگشت")}
       </button>
 
       <div className="glass-panel relative overflow-hidden">
@@ -405,14 +408,14 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="eyebrow mb-2">Artist</p>
+            <p className="eyebrow mb-2">{tr("Artist", "هنرمند")}</p>
             <h1 className="flex flex-wrap items-center gap-2 text-[34px] font-semibold leading-tight tracking-[-0.04em] sm:text-[42px]">
               {artist?.name ?? slug}
-              {artist?.is_verified ? <BadgeCheck size={22} className="text-accent-hover" aria-label="Verified artist" /> : null}
+              {artist?.is_verified ? <BadgeCheck size={22} className="text-accent-hover" aria-label={tr("Verified artist", "هنرمند تأییدشده")} /> : null}
             </h1>
             {artist?.farsi_name ? <p className="text-[13px] text-text-secondary">{artist.farsi_name}</p> : null}
             <p className="mt-2 text-[12px] text-text-secondary">
-              {count || tracks.length} tracks · {totalPlays.toLocaleString()} plays · {albums.length} releases
+              {tr(`${count || tracks.length} tracks · ${totalPlays.toLocaleString()} plays · ${albums.length} releases`, `${count || tracks.length} قطعه · ${totalPlays.toLocaleString()} پخش · ${albums.length} اثر`)}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -421,10 +424,10 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                 disabled={tracks.length === 0}
                 onClick={() => play(tracks[0], tracks)}
               >
-                <Play size={15} fill="currentColor" /> {currentTrack && tracks.some((track) => track.id === currentTrack.id) && isPlaying ? "Playing" : "Play top track"}
+                <Play size={15} fill="currentColor" /> {currentTrack && tracks.some((track) => track.id === currentTrack.id) && isPlaying ? tr("Playing", "در حال پخش") : tr("Play top track", "پخش برترین قطعه")}
               </button>
               <button type="button" className={`btn ${followed ? "border-accent/50 text-accent-hover" : ""}`} onClick={() => toggleFollow(slug)}>
-                {followed ? <UserCheck size={14} /> : <UserPlus size={14} />} {followed ? "Following" : "Follow"}
+                {followed ? <UserCheck size={14} /> : <UserPlus size={14} />} {followed ? tr("Following", "دنبال می‌کنی") : tr("Follow", "دنبال کردن")}
               </button>
             </div>
           </div>
@@ -440,13 +443,13 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
           ))}
         </div>
       ) : tracks.length === 0 && !error ? (
-        <EmptyState icon={Disc3} title="No tracks for this artist" body="TapSeda has no playable tracks listed for this artist yet." />
+        <EmptyState icon={Disc3} title={tr("No tracks for this artist", "قطعه‌ای برای این هنرمند نیست")} body={tr("TapSeda has no playable tracks listed for this artist yet.", "TapSeda هنوز قطعهٔ قابل‌پخشی برای این هنرمند ثبت نکرده است.")} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
           <div>
             <div className="mb-3 flex items-end justify-between">
-              <h2 className="text-[18px] font-semibold">Popular tracks</h2>
-              <span className="text-[11px] text-text-muted">Page {page}</span>
+              <h2 className="text-[18px] font-semibold">{tr("Popular tracks", "قطعه‌های محبوب")}</h2>
+              <span className="text-[11px] text-text-muted">{tr("Page", "صفحهٔ")} {page}</span>
             </div>
             <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white/[0.02]">
               {tracks.map((track, index) => (
@@ -472,12 +475,12 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                       setTracks((current) => [...current, ...body.results]);
                       setPage((current) => current + 1);
                     })
-                    .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load more."))
+                    .catch((cause) => setError(cause instanceof Error ? cause.message : tr("Could not load more.", "بارگذاری بیشتر ممکن نشد.")))
                     .finally(() => setLoading(false));
                 }}
                 disabled={loading}
               >
-                {loading ? <Loader2 size={14} className="animate-spin" /> : null} Load more
+                {loading ? <Loader2 size={14} className="animate-spin" /> : null} {tr("Load more", "بارگذاری بیشتر")}
               </button>
             ) : null}
           </div>
@@ -485,7 +488,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
           <aside className="space-y-4">
             {albums.length > 0 ? (
               <div className="glass-panel p-5">
-                <p className="eyebrow mb-3">Releases</p>
+                <p className="eyebrow mb-3">{tr("Releases", "آثار")}</p>
                 <div className="space-y-2">
                   {albums.map(([title, track]) => (
                     <button
@@ -497,7 +500,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                       <Cover track={track} size="thumbnail" className="h-11 w-11 shrink-0" rounded="rounded-lg" />
                       <span className="min-w-0">
                         <span className="block truncate text-[12px] font-medium">{title}</span>
-                        <span className="block text-[10.5px] text-text-muted">{track.play_count.toLocaleString()} plays</span>
+                        <span className="block text-[10.5px] text-text-muted">{tr(`${track.play_count.toLocaleString()} plays`, `${track.play_count.toLocaleString()} پخش`)}</span>
                       </span>
                     </button>
                   ))}
@@ -506,17 +509,16 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
             ) : null}
 
             <div className="glass-panel p-5">
-              <p className="eyebrow mb-2">About</p>
+              <p className="eyebrow mb-2">{tr("About", "درباره")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
-                {artist?.name ?? slug} publishes on TapSeda. Play counts and releases below come from the public JSON
-                catalogue, not from a separate bio API.
+                {tr(`${artist?.name ?? slug} publishes on TapSeda. Play counts and releases below come from the public JSON catalogue, not a separate biography API.`, `${artist?.name ?? slug} در TapSeda منتشر می‌کند. آمار پخش و آثار زیر از کاتالوگ عمومی JSON می‌آید، نه از یک API جداگانهٔ زندگی‌نامه.`)}
               </p>
-              <p className="mt-3 text-[11px] text-text-muted">Verified: {artist?.is_verified ? "yes" : "no"}</p>
+              <p className="mt-3 text-[11px] text-text-muted">{tr("Verified:", "تأییدشده:")} {artist?.is_verified ? tr("Yes", "بله") : tr("No", "خیر")}</p>
             </div>
 
             {data.trends.filter((item) => item.slug !== slug).length > 0 ? (
               <div className="glass-panel p-5">
-                <p className="eyebrow mb-3">More artists</p>
+                <p className="eyebrow mb-3">{tr("More artists", "هنرمندان بیشتر")}</p>
                 <div className="flex flex-wrap gap-2">
                   {data.trends
                     .filter((item) => item.slug !== slug)
@@ -530,7 +532,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
               </div>
             ) : null}
             <div className="glass-soft p-4 text-[11px] text-text-muted">
-              Listening time on this artist: {formatLongTime(tracks.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0))}
+              {tr("Listening time for this artist:", "زمان شنیدن این هنرمند:")} {formatLongTime(tracks.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0))}
             </div>
           </aside>
         </div>
@@ -538,7 +540,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
 
       {!mobile && albums.length > 0 ? (
         <section>
-          <h2 className="mb-3 text-[17px] font-semibold">Appears on</h2>
+          <h2 className="mb-3 text-[17px] font-semibold">{tr("Appears on", "حضور در آثار دیگران")}</h2>
           <div className="flex gap-4 overflow-x-auto pb-2">
             {tracks.slice(0, 8).map((track) => (
               <TrackCard key={track.id} track={track} active={currentTrack?.id === track.id} playing={isPlaying} onPlay={() => play(track, tracks)} compact />
@@ -575,7 +577,7 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
         setTracks(sameRelease.length > 0 ? sameRelease : [detail]);
       })
       .catch((cause) => {
-        if (alive) setError(cause instanceof DataError ? cause.message : "Could not load this release.");
+        if (alive) setError(cause instanceof DataError ? cause.message : tr("Could not load this release.", "این اثر بارگذاری نشد."));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -598,9 +600,9 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
     return (
       <div className="screen-enter space-y-5">
         <button type="button" className="btn" onClick={() => navigate("browse")}>
-          <ArrowLeft size={14} /> Browse
+          <ArrowLeft size={14} /> {tr("Browse", "مرور")}
         </button>
-        <EmptyState icon={Disc3} title="Release not available" body={error ?? "This track could not be loaded from TapSeda."} />
+        <EmptyState icon={Disc3} title={tr("Release not available", "اثر در دسترس نیست")} body={error ?? tr("This track could not be loaded from TapSeda.", "این قطعه از TapSeda بارگذاری نشد.")} />
       </div>
     );
   }
@@ -616,7 +618,7 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
       <div className="glass-panel flex flex-col gap-6 p-6 sm:flex-row sm:items-end">
         <Cover track={track} size="large" className="h-[176px] w-[176px] shrink-0" rounded="rounded-2xl" />
         <div className="min-w-0">
-          <p className="eyebrow mb-2">Release · {albumTitle(track)}</p>
+          <p className="eyebrow mb-2">{tr("Release", "اثر")} · {albumTitle(track)}</p>
           <h1 className="truncate text-[30px] font-semibold tracking-[-0.04em] sm:text-[38px]">{track.title}</h1>
           <button
             type="button"
@@ -626,14 +628,14 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
             {track.artist.name}
           </button>
           <p className="mt-2 text-[11.5px] text-text-muted">
-            {tracks.length} tracks · {formatLongTime(total)} · {track.play_count.toLocaleString()} plays
+            {tr(`${tracks.length} tracks · ${formatLongTime(total)} · ${track.play_count.toLocaleString()} plays`, `${tracks.length} قطعه · ${formatLongTime(total)} · ${track.play_count.toLocaleString()} پخش`)}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary" onClick={() => play(tracks[0], tracks)}>
-              <Play size={15} fill="currentColor" /> Play release
+              <Play size={15} fill="currentColor" /> {tr("Play release", "پخش اثر")}
             </button>
             <button type="button" className="btn" onClick={() => navigate("queue")}>
-              <SlidersHorizontal size={14} /> Queue
+              <SlidersHorizontal size={14} /> {tr("Queue", "صف پخش")}
             </button>
           </div>
         </div>
