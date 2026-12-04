@@ -84,6 +84,9 @@ export function PlayerProvider({
   const loadTokenRef = useRef(0);
   const autoplayRef = useRef(settings.autoplay);
   autoplayRef.current = settings.autoplay;
+  // Tracks played during the current playback session; `next` skips over them
+  // so a playlist hands over to its first unplayed track.
+  const playedRef = useRef<Set<number>>(new Set());
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -139,6 +142,7 @@ export function PlayerProvider({
       const withTrack = resolvedQueue.some((item) => item.id === track.id) ? resolvedQueue : [track, ...resolvedQueue];
       queueRef.current = withTrack;
       currentRef.current = track;
+      playedRef.current.add(track.id);
       setQueue(withTrack);
       setCurrentTrack(track);
       recordPlay(track);
@@ -301,7 +305,20 @@ export function PlayerProvider({
       else audioRef.current?.pause();
       return;
     }
-    play(items[(position + 1) % items.length], items);
+
+    // Hand over to the first unplayed track of the current list, in order, so
+    // a playlist keeps playing forward instead of restarting a played track.
+    let targetIndex = repeatRef.current ? 0 : position + 1;
+    while (targetIndex < items.length && playedRef.current.has(items[targetIndex].id)) {
+      targetIndex += 1;
+    }
+    if (repeatRef.current && targetIndex >= items.length) targetIndex = 0;
+
+    const nextTrack = items[targetIndex];
+    if (nextTrack) {
+      playedRef.current.add(nextTrack.id);
+      play(nextTrack, items);
+    }
   }, [audioRef, play, extendWithSuggestions]);
 
   const prev = useCallback(() => {
