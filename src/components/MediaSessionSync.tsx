@@ -1,12 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { usePlayer } from "../context/PlayerContext";
 import { artistName, trackCover, trackDuration } from "../types";
 
 /**
  * Mirrors the WebView player into the Android media session (lock screen,
- * notification shade, quick settings, headset buttons) and keeps the
- * home-screen widget in sync. Only active inside the native shell, where
- * MainActivity injects `window.SirWNative`.
+ * notification shade, quick settings, headset buttons) and keeps the home-screen
+ * widget in sync. Only active inside the native shell, where MainActivity injects
+ * `window.SirWNative`.
  */
 
 interface SirWNativeBridge {
@@ -30,8 +30,29 @@ declare global {
 
 export default function MediaSessionSync() {
   const { currentTrack, isPlaying, toggle, next, prev, seek } = usePlayer();
-  const stateRef = useRef({ toggle, next, prev, seek, isPlaying });
-  stateRef.current = { toggle, next, prev, seek, isPlaying };
+  const stateRef = useRef({ currentTrack, isPlaying, toggle, next, prev, seek });
+  stateRef.current = { currentTrack, isPlaying, toggle, next, prev, seek };
+
+  const push = useCallback(() => {
+    const bridge = window.SirWNative;
+    const track = stateRef.current.currentTrack;
+    if (!bridge || !track) return;
+    const audio = document.querySelector("audio");
+    bridge.update(
+      JSON.stringify({
+        title: track.farsi_title || track.title,
+        artist: artistName(track),
+        album: track.artist?.name ?? "",
+        duration: Math.round(trackDuration(track) * 1000),
+        cover: trackCover(track, "large") ?? "",
+        isPlaying: stateRef.current.isPlaying,
+        position: Math.round((audio?.currentTime ?? 0) * 1000),
+      }),
+    );
+  }, []);
+
+  const pushRef = useRef(push);
+  pushRef.current = push;
 
   // Android sends transport commands into this global object.
   useEffect(() => {
@@ -52,26 +73,28 @@ export default function MediaSessionSync() {
     };
   }, []);
 
+  // Play / pause / track changes flow into the native media session.
   useEffect(() => {
     const bridge = window.SirWNative;
     if (!bridge) return;
-    if (!currentTrack) {
+    if (!stateRef.current.currentTrack) {
       bridge.clear();
       return;
     }
-    const audio = document.querySelector("audio");
-    bridge.update(
-      JSON.stringify({
-        title: currentTrack.farsi_title || currentTrack.title,
-        artist: artistName(currentTrack),
-        album: currentTrack.artist?.name ?? "",
-        duration: Math.round(trackDuration(currentTrack) * 1000),
-        cover: trackCover(currentTrack, "large") ?? "",
-        isPlaying,
-        position: Math.round((audio?.currentTime ?? 0) * 1000),
-      }),
-    );
+    pushRef.current();
   }, [currentTrack, isPlaying]);
+
+  // Seek and position updates flow into the media session too, so lock
+  // screen and hardware buttons never drift behind an in-app seek.
+  useEffect(() => {
+    const audio = document.querySelector("audio");
+    if (!audio) return;
+    const onTime = () => pushRef.current();
+    audio.addEventListener("timeupdate", onTime);
+    return () => {
+      audio.removeEventListener("timeupdate", onTime);
+    };
+  }, []);
 
   return null;
 }
