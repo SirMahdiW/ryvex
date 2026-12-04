@@ -1084,6 +1084,23 @@ input,
   }
 }
 
+/* Low-end / WebView targets: backdrop-filter and animated aurora layers are
+   compositor-heavy and make the player feel frozen on phones. */
+@media (max-width: 767px) {
+  .app-topbar,
+  .web-header,
+  .mobile-header,
+  .glass,
+  [role="dialog"],
+  [role="menu"] {
+    backdrop-filter: none;
+  }
+
+  .jalebi-aurora {
+    animation: none;
+  }
+}
+
 
 /* ============================================================
    TAPSEDA â€” SPOTIFY-INSPIRED DESIGN SYSTEM

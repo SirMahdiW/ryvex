@@ -66,6 +66,16 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   private var playing = false
   private var artwork: Bitmap? = null
 
+  /**
+   * Set once the session is torn down. Everything that can be reached from a
+   * queued main-thread runnable (the JS bridge posts one per state change)
+   * checks this first: a released bridge must never touch its shut-down
+   * executor again, otherwise Android kills the process with a
+   * RejectedExecutionException.
+   */
+  @Volatile
+  private var released = false
+
   private val session = MediaSessionCompat(context, "SirWMusic").apply {
     setCallback(object : MediaSessionCompat.Callback() {
       override fun onPlay() = runJs("play")
@@ -89,6 +99,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
 
   /** JS entry point: one JSON payload per track/state change. */
   fun update(payload: String) {
+    if (released) return
     val json = try {
       JSONObject(payload)
     } catch (_: Throwable) {
@@ -113,11 +124,43 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     SirWWidgetProvider.pushTrack(context, title, artist, playing)
   }
 
+  /** Playback stopped: drop the metadata and the notification but keep the
+   *  session (and its executor) alive, so the next track can reuse it. */
+  fun clear() {
+    if (released) return
+    title = "SirW music"
+    artist = ""
+    album = ""
+    coverUrl = null
+    artwork = null
+    durationMs = 0L
+    positionMs = 0L
+    playing = false
+    session.setMetadata(null)
+    session.setPlaybackState(
+      PlaybackStateCompat.Builder()
+        .setState(PlaybackStateCompat.STATE_STOPPED, 0L, 0f)
+        .build()
+    )
+    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    SirWWidgetProvider.pushTrack(context, "", "", false)
+  }
+
   fun release() {
+    if (released) return
+    released = true
     if (active === this) active = null
-    artworkExecutor.shutdownNow()
-    session.isActive = false
-    session.release()
+    try {
+      artworkExecutor.shutdownNow()
+    } catch (_: Throwable) {
+      // Already shut down; nothing to do.
+    }
+    try {
+      session.isActive = false
+      session.release()
+    } catch (_: Throwable) {
+      // The platform session may already be gone.
+    }
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
   }
 
@@ -128,6 +171,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   }
 
   private fun pushMetadata() {
+    if (released) return
     val builder = MediaMetadataCompat.Builder()
       .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
       .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
@@ -155,6 +199,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   }
 
   private fun postNotification() {
+    if (released) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
       android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -211,7 +256,8 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   }
 
   private fun loadArtwork(url: String) {
-    artworkExecutor.execute {
+    if (released) return
+    val task = Runnable {
       val bitmap = try {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
           connectTimeout = 6000
@@ -222,15 +268,20 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
       } catch (_: Throwable) {
         null
       }
-      if (bitmap != null && url == coverUrl) {
+      if (bitmap != null && !released && url == coverUrl) {
         artwork = bitmap
         webView.post {
-          if (url == coverUrl) {
+          if (!released && url == coverUrl) {
             pushMetadata()
             postNotification()
           }
         }
       }
+    }
+    try {
+      artworkExecutor.execute(task)
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+      // The bridge was released between the check and the hand-off.
     }
   }
 

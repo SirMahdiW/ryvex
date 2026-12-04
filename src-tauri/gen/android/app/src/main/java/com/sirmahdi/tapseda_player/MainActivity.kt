@@ -82,7 +82,7 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun clear() {
-      runOnUiThread { mediaSession?.release() }
+      runOnUiThread { mediaSession?.clear() }
     }
   }
 }
