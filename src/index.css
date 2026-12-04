@@ -374,11 +374,9 @@ input,
   }
 
   .mobile-tabbar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
+    /* In flow (not fixed) so it stacks below the mini player inside the mobile
+       shell's flex column instead of overlaying the mini player at the bottom. */
+    position: static;
     border-top: 1px solid var(--line);
     background: #000000;
     padding-bottom: env(safe-area-inset-bottom);
