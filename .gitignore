@@ -35,3 +35,5 @@ review/verify-*.png
 # Kotlin compiler scratch
 src-tauri/gen/android/.kotlin/
 
+
+dist-windows/
