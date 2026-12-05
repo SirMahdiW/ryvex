@@ -80,8 +80,8 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
         ACTION_TOGGLE -> "${call}toggle()"
         ACTION_NEXT -> "${call}next()"
         ACTION_SEEK -> "${call}seek(${positionMs.coerceAtLeast(0L) / 1000.0})"
-        ACTION_SHUFFLE -> "${call}setShuffle()"
-        ACTION_REPEAT -> "${call}setRepeat()"
+        ACTION_SHUFFLE -> "${call}toggleShuffle()"
+        ACTION_REPEAT -> "${call}toggleRepeat()"
         else -> null
       }
     }
@@ -113,6 +113,8 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   private var playing = false
   private var shuffle = false
   private var repeat = false
+  /** JS sends the tri-state mode ("off" | "all" | "one"). */
+  private var repeatMode = "off"
   private var nextTitle = ""
   private var nextArtist = ""
   private var lyric = ""
@@ -142,6 +144,19 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
         val seconds = pos.coerceAtLeast(0L) / 1000.0
         webView.post { webView.evaluateJavascript("window.__sirwMedia && window.__sirwMedia.seek($seconds)", null) }
       }
+      // Android's media controls / Bluetooth / watches ask for tri-state modes.
+      override fun onSetShuffleMode(shuffleMode: Int) {
+        val enabled = shuffleMode != PlaybackStateCompat.SHUFFLE_MODE_NONE
+        evalJs("window.__sirwMedia && window.__sirwMedia.setShuffle($enabled)")
+      }
+      override fun onSetRepeatMode(mode: Int) {
+        val repeatValue = when (mode) {
+          PlaybackStateCompat.REPEAT_MODE_ONE -> "one"
+          PlaybackStateCompat.REPEAT_MODE_ALL -> "all"
+          else -> "off"
+        }
+        evalJs("window.__sirwMedia && window.__sirwMedia.setRepeat('$repeatValue')")
+      }
     })
     isActive = true
     setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS)
@@ -162,22 +177,30 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   init {
     active = this
     createChannel()
-    // Android audio focus: pause on loss (transient/permanent) and resume on gain.
-    // The deprecated listener-based API is used because it is available from
-    // minSdk 24 while AudioFocusRequest only landed on API 26.
+    // Audio focus is requested from the playback lifecycle (update/clear), not
+    // at construction: asking for focus while nothing is playing let other apps
+    // believe we were active and could leave the next play silent.
+  }
+
+  /** Ask for focus when playback actually starts; idempotent per session. */
+  private fun requestFocus() {
+    if (released || audioFocusListener != null) return
     try {
       val focusListener = object : AudioManager.OnAudioFocusChangeListener {
         override fun onAudioFocusChange(change: Int) {
           if (released) return
           when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+              // Permanent loss: never auto-resume; the user pressed play.
+              resumeAfterFocus = false
+              runJs("pause")
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
               resumeAfterFocus = playing
               runJs("pause")
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-              if (released) return
               if (resumeAfterFocus) {
                 resumeAfterFocus = false
                 runJs("play")
@@ -188,14 +211,28 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
       }
       val focusHandle = audioManager.requestAudioFocus(
         focusListener,
-        AudioManager.AUDIOFOCUS_GAIN,
+        AudioManager.STREAM_MUSIC,
         AudioManager.AUDIOFOCUS_GAIN,
       )
-      audioFocus = focusHandle
-      audioFocusListener = focusListener
+      if (focusHandle == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+        audioFocus = focusHandle
+        audioFocusListener = focusListener
+      }
     } catch (_: Throwable) {
       // Audio focus is best-effort; playback itself is unaffected.
     }
+  }
+
+  /** Give focus back when playback stops so the next app can be audible. */
+  private fun abandonFocus() {
+    try {
+      audioFocusListener?.let { audioManager.abandonAudioFocus(it) }
+    } catch (_: Throwable) {
+      // Already abandoned.
+    }
+    audioFocus = null
+    audioFocusListener = null
+    resumeAfterFocus = false
   }
 
   /** JS entry point: one JSON payload per track/state change. */
@@ -213,7 +250,15 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     positionMs = json.optLong("position", 0L).coerceAtLeast(0L)
     playing = json.optBoolean("isPlaying", false)
     shuffle = json.optBoolean("shuffle", false)
-    repeat = json.optBoolean("repeat", false)
+    repeatMode = when (val rawRepeat = json.opt("repeat")) {
+      is String -> rawRepeat.ifBlank { "off" }
+      is Boolean -> if (rawRepeat) "all" else "off"
+      else -> "off"
+    }
+    repeat = repeatMode != "off"
+
+    // Focus follows real playback: hold it while playing, release it on pause.
+    if (playing) requestFocus() else abandonFocus()
     val nextCover = json.optString("cover", "").ifBlank { null }
     nextTitle = json.optString("nextTitle", "")
     nextArtist = json.optString("nextArtist", "")
@@ -246,7 +291,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     // `update()` is called on every throttled position tick. The notification and
     // the media session only need rebuilding when something other than elapsed
     // time changed; Android extrapolates the position from the playback speed.
-    val signature = "$title\u0000$artist\u0000$album\u0000$durationMs\u0000$playing\u0000${coverUrl ?: ""}\u0000$shuffle\u0000$repeat"
+    val signature = "$title\u0000$artist\u0000$album\u0000$durationMs\u0000$playing\u0000${coverUrl ?: ""}\u0000$shuffle\u0000$repeatMode"
     // A jump much larger than one tick means the listener seeked.
     val seekJump = lastPushedPositionMs >= 0 && kotlin.math.abs(positionMs - lastPushedPositionMs) > 2500L
     if (signature == lastSignature && !seekJump) return
@@ -268,6 +313,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     durationMs = 0L
     positionMs = 0L
     playing = false
+    abandonFocus()
     lastSignature = ""
     lastPushedPositionMs = -1L
     session.setMetadata(null)
@@ -297,13 +343,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     } catch (_: Throwable) {
       // The platform session may already be gone.
     }
-    try {
-      audioFocusListener?.let { audioManager.abandonAudioFocus(it) }
-    } catch (_: Throwable) {
-      // Already abandoned.
-    }
-    audioFocus = null
-    audioFocusListener = null
+    abandonFocus()
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
   }
 
@@ -337,6 +377,8 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
             PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
             PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
             PlaybackStateCompat.ACTION_SEEK_TO or
+            PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE or
+            PlaybackStateCompat.ACTION_SET_REPEAT_MODE or
             PlaybackStateCompat.ACTION_STOP
         )
         .setState(state, positionMs, speed)

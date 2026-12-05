@@ -27,10 +27,23 @@ let preampNode: GainNode | null = null;
 let filters: BiquadFilterNode[] = [];
 let analyserNode: AnalyserNode | null = null;
 let lastState: EqualizerState | null = null;
-let blocked = false;
+// A failure is a property of the source origin, not of the whole session: a
+// later CORS-capable track may still use the equalizer.
+const blockedOrigins = new Set<string>();
+let blockedAll = false;
 
 export function isGraphReady(): boolean {
   return context !== null;
+}
+
+/** Origin used to key the CORS probe and the blocked cache. */
+export function sourceOrigin(url: string): string | null {
+  try {
+    const target = new URL(url, window.location.href);
+    return target.origin;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -68,13 +81,29 @@ export async function canProcessSource(url: string): Promise<boolean> {
   }
 }
 
-/** Once a source is unprocessable the graph stays off for the session. */
-export function blockAudioGraph(): void {
-  blocked = true;
+/** Block the graph for one origin (or everything when no origin is known). */
+export function blockAudioGraph(origin?: string | null): void {
+  if (origin) blockedOrigins.add(origin);
+  else blockedAll = true;
 }
 
-export function isAudioGraphBlocked(): boolean {
-  return blocked;
+export function isAudioGraphBlocked(origin?: string | null): boolean {
+  if (blockedAll) return true;
+  return origin ? blockedOrigins.has(origin) : false;
+}
+
+/**
+ * A media element can only be attached to one MediaElementSource. Before that
+ * happens, CORS mode is opt-in; if the graph cannot be built the element must
+ * go back to plain playback or a non-CORS source fails to load.
+ */
+export function resetAudioGraphFallback(audio: HTMLAudioElement): void {
+  if (context) return;
+  try {
+    audio.crossOrigin = null;
+  } catch {
+    // Older WebViews may reject the assignment; playback still proceeds.
+  }
 }
 
 /**
@@ -82,7 +111,7 @@ export function isAudioGraphBlocked(): boolean {
  * the element's output, so it must always be connected through to the destination.
  */
 export function ensureAudioGraph(audio: HTMLAudioElement): boolean {
-  if (blocked || context || typeof window === "undefined") return false;
+  if (blockedAll || context || typeof window === "undefined") return false;
   const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtor) return false;
   try {
@@ -117,6 +146,9 @@ export function ensureAudioGraph(audio: HTMLAudioElement): boolean {
   } catch {
     context = null;
     sourceNode = null;
+    analyserNode = null;
+    // Do not leave the element in CORS mode for a graph that does not exist.
+    resetAudioGraphFallback(audio);
     return false;
   }
   return true;

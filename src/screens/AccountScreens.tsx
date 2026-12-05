@@ -318,6 +318,15 @@ export function SettingsScreen() {
         >
           <Toggle checked={settings.autoplay} onChange={(value) => updateSettings({ autoplay: value })} label={tr("Autoplay", "پخش خودکار")} />
         </SettingRow>
+        <SettingRow
+          title={tr("Haptic feedback", "بازخورد لرزشی")}
+          body={tr(
+            "Short vibration pulses on transport buttons and the beat. Turn off to save battery.",
+            "لرزش‌های کوتاه روی دکمه‌های پخش و ضرب‌آهنگ. برای صرفه‌جویی در باتری خاموش کنید.",
+          )}
+        >
+          <Toggle checked={settings.haptics} onChange={(value) => updateSettings({ haptics: value })} label={tr("Haptic feedback", "بازخورد لرزشی")} />
+        </SettingRow>
         <SettingRow title={tr("Equalizer", "اکولایزر")} body={tr("Ten bands, six presets, preamp and a live analyser.", "ده باند، شش پیش‌تنظیم، پیش‌تقویت‌کننده و تحلیل‌گر زنده.")}>
           <button type="button" className="btn" onClick={() => navigate("equalizer")}>
             {tr("Open", "باز کردن")}

@@ -11,7 +11,7 @@ import { artistName, formatTime, trackCover, trackDuration } from "../types";
 /** The active line, isolated so `timeupdate` only re-renders the list. */
 function SyncedLyrics({ lines, karaoke = false }: { lines: { time: number; text: string }[]; karaoke?: boolean }) {
   const { currentTime } = usePlayerTime();
-  const { seek } = usePlayer();
+  const { playFrom } = usePlayer();
   const index = activeLineIndex(lines, currentTime);
   const listRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
@@ -72,7 +72,7 @@ function SyncedLyrics({ lines, karaoke = false }: { lines: { time: number; text:
                 type="button"
                 dir={rtl ? "rtl" : "ltr"}
                 onClick={() => {
-                  if (line.time >= 0) seek(line.time);
+                  if (line.time >= 0) playFrom(line.time);
                 }}
                 className={`rounded-[8px] px-3 py-2.5 text-left transition-colors duration-200 ${
                   active

@@ -8,6 +8,7 @@ import {
   Music2,
   Pause,
   Play,
+  Repeat1,
   Repeat2,
   Shuffle,
   SkipBack,
@@ -140,7 +141,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     const big = size === "lg";
     return (
       <div className={`flex items-center justify-center ${big ? "gap-5" : "gap-4"}`}>
-        <button type="button" className="icon-button" data-active={shuffle} onClick={toggleShuffle} aria-label={tr("Shuffle", "پخش تصادفی")} aria-pressed={shuffle}>
+        <button type="button" className="icon-button" data-active={shuffle} data-mode={shuffle ? "shuffle" : "off"} onClick={toggleShuffle} aria-label={tr("Shuffle", "پخش تصادفی")} aria-pressed={shuffle}>
           <Shuffle size={big ? 19 : 18} />
         </button>
         <button
@@ -167,8 +168,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
         >
           <SkipForward size={big ? 24 : 22} fill="currentColor" />
         </button>
-        <button type="button" className="icon-button" data-active={repeat} onClick={toggleRepeat} aria-label={tr("Repeat", "تکرار")} aria-pressed={repeat}>
-          <Repeat2 size={big ? 19 : 18} />
+        <button type="button" className="icon-button" data-active={repeat !== "off"} data-mode={repeat} onClick={toggleRepeat} aria-label={repeat === "one" ? tr("Repeat one", "تکرار یک آهنگ") : repeat === "all" ? tr("Repeat all", "تکرار همه") : tr("Repeat off", "بدون تکرار")} aria-pressed={repeat !== "off"}>
+          {repeat === "one" ? <Repeat1 size={big ? 19 : 18} /> : <Repeat2 size={big ? 19 : 18} />}
         </button>
       </div>
     );

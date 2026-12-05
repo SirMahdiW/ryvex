@@ -123,11 +123,29 @@ function apiBase(): string {
   throw new DataError("cors", CORS_MESSAGE);
 }
 
-async function invokeTauri<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
-  try {
-    return await invoke<T>(command, args);
-  } catch (error) {
+async function invokeTauri<T>(
+  command: string,
+  args: Record<string, unknown> = {},
+  timeoutMs?: number,
+): Promise<T> {
+  const run = invoke<T>(command, args).catch((error) => {
     throw new DataError("tauri", error instanceof Error ? error.message : String(error));
+  });
+  if (!timeoutMs) return run;
+  // A native call that never returns used to leave the player stuck on
+  // "loading" with no error. Bound it so the caller can retry or tell the user.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new DataError("network", "The request timed out."));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([run, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    // Swallow a late rejection from the losing branch.
+    void run.catch(() => undefined);
   }
 }
 
@@ -213,7 +231,10 @@ export async function getTrack(slug: string): Promise<Track> {
 
 export async function getStreamUrl(slug: string): Promise<string> {
   if (isTauriRuntime()) {
-    return await invokeTauri<string>("get_stream_url", { slug });
+    // The native resolver has its own 25 s request timeout plus a pacing wait;
+    // timing the bridge out sooner would cancel slow-but-working tracks and
+    // look exactly like "sometimes a song won't play".
+    return await invokeTauri<string>("get_stream_url", { slug }, 35_000);
   }
   // Media elements may play cross-origin audio without CORS; do not fetch() it as a blob.
   return `${apiBase()}/music/tracks/${encodeURIComponent(slug)}/play/`;

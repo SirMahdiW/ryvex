@@ -45,7 +45,7 @@ export function useLyrics(): LyricsValue {
  * for a previous track can never overwrite the current one.
  */
 export function LyricsProvider({ children }: { children: ReactNode }) {
-  const { currentTrack, seek, toggle, isPlaying } = usePlayer();
+  const { currentTrack, playFrom } = usePlayer();
   const [value, setValue] = useState<Omit<LyricsValue, "retry">>(EMPTY);
   const tokenRef = useRef(0);
 
@@ -105,15 +105,15 @@ export function LyricsProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(() => fetchFor(true), [fetchFor]);
 
-  // "Play this lyric": seek to the line's timestamp and make sure the track is
-  // actually playing (a paused audio element resumes from the seek position).
+  // "Play this lyric": one code path for every surface. `playFrom` resumes a
+  // paused element, seeks an already-loaded one, and starts a cold/restored
+  // session at the line instead of racing `toggle()` + `seek()`.
   const playLine = useCallback(
     (seconds: number) => {
       if (!currentTrack) return;
-      if (!isPlaying) toggle();
-      seek(seconds);
+      playFrom(seconds);
     },
-    [currentTrack, isPlaying, seek, toggle],
+    [currentTrack, playFrom],
   );
 
   const contextValue = useMemo<LyricsValue>(() => ({ ...value, retry, playLine }), [value, retry, playLine]);

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import { usePlayer } from "../context/PlayerContext";
-import { useLyrics } from "../context/LyricsContext";
+import { useLyrics, type LyricsValue } from "../context/LyricsContext";
 import { useUser } from "../context/UserContext";
 import { currentLyricLine } from "../context/LyricsContext";
-import { artistName, trackCover, trackDuration } from "../types";
+import type { Track } from "../types";
+import { artistName, albumTitle, trackCover, trackDuration } from "../types";
 import { getAnalyser } from "../lib/audioGraph";
-
+import type { RepeatMode } from "../lib/playbackQueue";
 /**
  * Mirrors the WebView player into the Android media session (lock screen,
  * notification shade, quick settings, headset buttons) and keeps the home-screen
@@ -19,6 +20,26 @@ interface SirWNativeBridge {
   setTheme: (theme: string) => void;
 }
 
+/** Snapshot of the player + lyrics + haptics flags the native bridge mirrors. */
+interface SirWMediaState {
+  currentTrack: Track | null;
+  isPlaying: boolean;
+  queue: Track[];
+  toggle: () => void;
+  next: () => void;
+  prev: () => void;
+  seek: (seconds: number) => void;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  toggleShuffle: () => void;
+  toggleRepeat: () => void;
+  setShuffleMode: (enabled: boolean) => void;
+  setRepeatMode: (mode: RepeatMode) => void;
+  lyrics: LyricsValue;
+  theme: string;
+  haptics: boolean;
+}
+
 declare global {
   interface Window {
     SirWNative?: SirWNativeBridge;
@@ -29,8 +50,10 @@ declare global {
       next: () => void;
       prev: () => void;
       seek: (seconds: number) => void;
-      setShuffle: () => void;
-      setRepeat: () => void;
+      setShuffle: (enabled: boolean) => void;
+      setRepeat: (mode: RepeatMode) => void;
+      toggleShuffle: () => void;
+      toggleRepeat: () => void;
       openNowPlaying: () => void;
       openLyrics: () => void;
     };
@@ -38,11 +61,12 @@ declare global {
 }
 
 export default function MediaSessionSync() {
-  const { currentTrack, isPlaying, queue, toggle, next, prev, seek, shuffle, repeat, toggleShuffle, toggleRepeat } = usePlayer();
+  const { currentTrack, isPlaying, queue, toggle, next, prev, seek, shuffle, repeat, toggleShuffle, toggleRepeat, setShuffleMode, setRepeatMode } = usePlayer();
   const lyrics = useLyrics();
   const { settings } = useUser();
+  const haptics = settings.haptics;
 
-  const stateRef = useRef({
+  const stateRef = useRef<SirWMediaState>({
     currentTrack,
     isPlaying,
     queue,
@@ -54,8 +78,11 @@ export default function MediaSessionSync() {
     repeat,
     toggleShuffle,
     toggleRepeat,
+    setShuffleMode,
+    setRepeatMode,
     lyrics,
     theme: settings.theme,
+    haptics: settings.haptics,
   });
   stateRef.current = {
     currentTrack,
@@ -69,8 +96,11 @@ export default function MediaSessionSync() {
     repeat,
     toggleShuffle,
     toggleRepeat,
+    setShuffleMode,
+    setRepeatMode,
     lyrics,
     theme: settings.theme,
+    haptics: settings.haptics,
   };
 
   const push = useCallback(() => {
@@ -96,13 +126,13 @@ export default function MediaSessionSync() {
       JSON.stringify({
         title: track.farsi_title || track.title,
         artist: artistName(track),
-        album: track.artist?.name ?? "",
+        album: albumTitle(track),
         duration: Math.round(trackDuration(track) * 1000),
         cover: trackCover(track, "large") ?? "",
         isPlaying: state.isPlaying,
         position: Math.round(seconds * 1000),
         shuffle: Boolean(state.shuffle),
-        repeat: Boolean(state.repeat),
+        repeat: state.repeat,
         nextTitle: nextTrack ? nextTrack.farsi_title || nextTrack.title : "",
         nextArtist: nextTrack ? artistName(nextTrack) : "",
         lyric,
@@ -126,32 +156,41 @@ export default function MediaSessionSync() {
         if (stateRef.current.isPlaying) stateRef.current.toggle();
       },
       toggle: () => {
-        try {
-          navigator.vibrate?.(12);
-        } catch {
-          // Vibration is best-effort.
+        if (stateRef.current.haptics) {
+          try {
+            navigator.vibrate?.(12);
+          } catch {
+            // Vibration is best-effort.
+          }
         }
         stateRef.current.toggle();
       },
       next: () => {
-        try {
-          navigator.vibrate?.(8);
-        } catch {
-          // Vibration is best-effort.
+        if (stateRef.current.haptics) {
+          try {
+            navigator.vibrate?.(8);
+          } catch {
+            // Vibration is best-effort.
+          }
         }
         stateRef.current.next();
       },
       prev: () => {
-        try {
-          navigator.vibrate?.(8);
-        } catch {
-          // Vibration is best-effort.
+        if (stateRef.current.haptics) {
+          try {
+            navigator.vibrate?.(8);
+          } catch {
+            // Vibration is best-effort.
+          }
         }
         stateRef.current.prev();
       },
       seek: (seconds: number) => stateRef.current.seek(seconds),
-      setShuffle: () => stateRef.current.toggleShuffle(),
-      setRepeat: () => stateRef.current.toggleRepeat(),
+      setShuffle: (enabled: boolean) => stateRef.current.setShuffleMode(enabled),
+      setRepeat: (mode: RepeatMode) => stateRef.current.setRepeatMode(mode),
+      // Notification/widget buttons only know "toggle the current mode".
+      toggleShuffle: () => stateRef.current.toggleShuffle(),
+      toggleRepeat: () => stateRef.current.toggleRepeat(),
       openNowPlaying: () => {
         window.location.hash = "#/nowplaying";
       },
@@ -219,10 +258,12 @@ export default function MediaSessionSync() {
 
   // Beat detection through the Web Audio analyser drives a soft haptic pulse.
   // The same signal powers the beat animation path, so feedback stays consistent
-  // between the app UI and any background surface (widget / notification).
+  // between the app UI and any background surface (widget / notification). It
+  // only runs while a track is actually playing and the user opted in.
   useEffect(() => {
-    const analyser = getAnalyser();
-    if (!analyser) return;
+    const enabled = haptics && isPlaying;
+    const analyser = enabled ? getAnalyser() : null;
+    if (!enabled || !analyser) return;
     let frame = 0;
     let previousEnergy = 0;
     const loop = () => {
@@ -251,7 +292,7 @@ export default function MediaSessionSync() {
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [isPlaying, haptics]);
 
   return null;
 }

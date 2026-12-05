@@ -9,6 +9,8 @@ export interface Settings {
   compactRows: boolean;
   showExplicit: boolean;
   animations: boolean;
+  /** Beat-synced haptic pulses. Off by default on devices without a vibrator. */
+  haptics: boolean;
 }
 
 export interface Profile {
@@ -41,6 +43,10 @@ export interface DownloadEntry {
 export interface HistoryEntry {
   track: Track;
   at: number;
+  /** Seconds actually heard, accumulated across pauses and resumes. */
+  listenedSeconds?: number;
+  /** True once the completion threshold was reached. */
+  completed?: boolean;
 }
 
 export interface AppNotification {

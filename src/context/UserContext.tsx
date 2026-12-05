@@ -6,6 +6,8 @@ import { applyEqualizer, ensureAudioGraph, resumeAudioGraph } from "../lib/audio
 import { getStreamUrl, isTauriRuntime } from "../lib/dataClient";
 import { deleteOfflineTrack, fetchBlobWithProgress, getOfflineTrack, putOfflineTrack } from "../lib/offline";
 import { portableTrack, readJson, writeJson } from "../lib/storage";
+import { isCompletedListen, MIN_COMMIT_SECONDS } from "../lib/listening";
+import { trackDuration } from "../types";
 import type { Track } from "../types";
 import type {
   AppNotification,
@@ -28,6 +30,7 @@ const defaultSettings: Settings = {
   compactRows: false,
   showExplicit: true,
   animations: true,
+  haptics: typeof navigator === "undefined" || typeof navigator.vibrate === "function",
 };
 
 const defaultProfile: Profile = {
@@ -100,6 +103,8 @@ interface UserContextValue extends UserState {
   isFavorite: (trackId: number) => boolean;
   toggleFavorite: (track: Track) => void;
   recordPlay: (track: Track) => void;
+  /** Credit seconds that were actually heard (pause/resume/track-change safe). */
+  commitListen: (track: Track, seconds: number) => void;
   clearHistory: () => void;
   resolveOfflineUrl: (track: Track) => Promise<string | null>;
   startDownload: (track: Track) => Promise<void>;
@@ -196,10 +201,34 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
 
   const recordPlay = useCallback((track: Track) => {
     setState((current) => {
-      const entry: HistoryEntry = { track: portableTrack(track), at: Date.now() };
+      // History is "recently played"; listening time is credited separately so
+      // skipping after five seconds no longer adds the whole song.
+      const entry: HistoryEntry = {
+        track: portableTrack(track),
+        at: Date.now(),
+        listenedSeconds: 0,
+        completed: false,
+      };
       const history = [entry, ...current.history.filter((item) => item.track.id !== track.id)].slice(0, HISTORY_LIMIT);
-      const seconds = track.duration_seconds ?? track.duration ?? 0;
-      return { ...current, history, totalListened: current.totalListened + Math.max(0, seconds) };
+      return { ...current, history };
+    });
+  }, []);
+
+  const commitListen = useCallback((track: Track, seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds < MIN_COMMIT_SECONDS) return;
+    const credit = Math.min(seconds, 60 * 60);
+    const duration = trackDuration(track);
+    setState((current) => {
+      const history = current.history.map((item) => {
+        if (item.track.id !== track.id) return item;
+        const listenedSeconds = (item.listenedSeconds ?? 0) + credit;
+        return {
+          ...item,
+          listenedSeconds,
+          completed: item.completed || isCompletedListen(listenedSeconds, duration),
+        };
+      });
+      return { ...current, history, totalListened: current.totalListened + credit };
     });
   }, []);
 
@@ -414,6 +443,7 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
       isFavorite,
       toggleFavorite,
       recordPlay,
+      commitListen,
       clearHistory,
       resolveOfflineUrl,
       startDownload,
@@ -439,6 +469,7 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
       isFavorite,
       toggleFavorite,
       recordPlay,
+      commitListen,
       clearHistory,
       resolveOfflineUrl,
       startDownload,

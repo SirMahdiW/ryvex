@@ -39,10 +39,11 @@ class MainActivity : TauriActivity() {
 
     requestNotificationPermission()
     val launchAction = intent?.action
+    val launchPosition = intent?.getLongExtra("position_ms", -1L) ?: -1L
     if (launchAction != null && MediaSessionBridge.jsFor(launchAction) != null) {
       // Cold start from a widget transport button: the WebView mounts later, so
-      // hold the command until the player is ready.
-      MediaSessionBridge.queuePendingCommand(launchAction)
+      // hold the command until the player is ready. Seek keeps its position.
+      MediaSessionBridge.queuePendingCommand(launchAction, launchPosition)
     }
     when (launchAction) {
       MediaSessionBridge.WIDGET_PLAY -> pendingWidgetPlay = true
@@ -122,10 +123,10 @@ class MainActivity : TauriActivity() {
         }
       }
       else -> {
-        // Transport buttons now open the activity directly, so a play/next tap
+        // Transport buttons open the activity directly, so a play/next tap
         // arrives here instead of as a broadcast.
         val action = intent.action ?: return
-        val js = MediaSessionBridge.jsFor(action) ?: return
+        val js = MediaSessionBridge.jsFor(action, intent.getLongExtra("position_ms", -1L)) ?: return
         val webView = playerWebView
         if (webView != null) {
           runJsWhenReady(webView, js)

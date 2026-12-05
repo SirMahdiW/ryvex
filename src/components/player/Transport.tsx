@@ -1,4 +1,4 @@
-import { Heart, ListMusic, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
+import { Heart, ListMusic, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 import { usePlayer, usePlayerTime } from "../../context/PlayerContext";
 import { useUser } from "../../context/UserContext";
 import { useNav } from "../../context/NavContext";
@@ -43,13 +43,14 @@ export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }
       <button
         type="button"
         className="icon-button"
-        data-active={repeat}
+        data-active={repeat !== "off"}
+        data-mode={repeat}
         onClick={toggleRepeat}
         aria-label={tr("Repeat", "تکرار")}
-        aria-pressed={repeat}
+        aria-pressed={repeat !== "off"}
         style={{ width: button, height: button }}
       >
-        <Repeat size={icon - 1} />
+        {repeat === "one" ? <Repeat1 size={icon - 1} /> : <Repeat size={icon - 1} />}
       </button>
     </div>
   );

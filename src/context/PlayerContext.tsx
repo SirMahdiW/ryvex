@@ -9,12 +9,33 @@ import {
 } from "react";
 import type { ReactNode, RefObject } from "react";
 import { getRelatedTracks, getStreamUrl } from "../lib/dataClient";
-import { blockAudioGraph, canProcessSource, ensureAudioGraph, isAudioGraphBlocked, isGraphReady, resumeAudioGraph } from "../lib/audioGraph";
+import {
+  blockAudioGraph,
+  canProcessSource,
+  ensureAudioGraph,
+  isAudioGraphBlocked,
+  isGraphReady,
+  resetAudioGraphFallback,
+  resumeAudioGraph,
+  sourceOrigin,
+} from "../lib/audioGraph";
+import {
+  abortedPlaybackFailure,
+  canRetryStream,
+  classifyPlaybackError,
+  retryDelayMs,
+} from "../lib/playbackErrors";
+import { advanceIndex, buildShuffleOrder, nextRepeatMode, stepShuffled } from "../lib/playbackQueue";
+import type { RepeatMode } from "../lib/playbackQueue";
+import { listeningDelta } from "../lib/listening";
+import { clampSeek, isTrackPlayable } from "../lib/playability";
+import { fadeVolume, restoredVolume, SLEEP_FADE_MS, SLEEP_FADE_STEPS } from "../lib/sleepFade";
 import type { Track } from "../types";
+import { trackDuration } from "../types";
 import { useUser } from "./UserContext";
 import { tr } from "../lib/i18n";
 
-interface PlayerContextValue {
+export interface PlayerContextValue {
   currentTrack: Track | null;
   playingTrackId: number | null;
   isPlaying: boolean;
@@ -22,11 +43,13 @@ interface PlayerContextValue {
   muted: boolean;
   queue: Track[];
   shuffle: boolean;
-  repeat: boolean;
+  repeat: RepeatMode;
   error: string | null;
   equalizerActive: boolean;
   play: (track: Track, queue?: Track[]) => void;
   playAt: (tracks: Track[], index: number) => void;
+  /** Seek to a lyric timestamp, starting/resuming playback when needed. */
+  playFrom: (seconds: number) => void;
   pause: () => void;
   toggle: () => void;
   seek: (seconds: number) => void;
@@ -41,6 +64,8 @@ interface PlayerContextValue {
   prev: () => void;
   toggleShuffle: () => void;
   toggleRepeat: () => void;
+  setShuffleMode: (enabled: boolean) => void;
+  setRepeatMode: (mode: RepeatMode) => void;
   clearError: () => void;
   sleepAtMs: number | null;
   setSleepAt: (epochMs: number | null) => void;
@@ -72,7 +97,20 @@ type SavedSession = {
   track: Track;
   queue: Track[];
   position: number;
+  shuffle?: boolean;
+  repeat?: RepeatMode;
 };
+
+type StartOptions = {
+  /** Retry attempt (0 = a deliberate new playback). */
+  attempt?: number;
+  /** Seek here once metadata is ready. */
+  seekTo?: number;
+};
+
+function normalizeRepeat(value: unknown): RepeatMode {
+  return value === "one" || value === "all" || value === "off" ? value : "off";
+}
 
 /**
  * The last track stays on the home-screen widget after the app is killed, so
@@ -91,6 +129,8 @@ function storedSession(): SavedSession | null {
       track: parsed.track,
       queue,
       position: Number.isFinite(position) && position > 0 ? position : 0,
+      shuffle: Boolean(parsed.shuffle),
+      repeat: normalizeRepeat(parsed.repeat),
     };
   } catch {
     return null;
@@ -123,19 +163,21 @@ export function PlayerProvider({
   audioRef: RefObject<HTMLAudioElement>;
   children: ReactNode;
 }) {
-  const { recordPlay, resolveOfflineUrl, settings } = useUser();
+  const { recordPlay, commitListen, resolveOfflineUrl, settings } = useUser();
   const queueRef = useRef<Track[]>([]);
   const currentRef = useRef<Track | null>(null);
   const shuffleRef = useRef(false);
-  const repeatRef = useRef(false);
+  const repeatRef = useRef<RepeatMode>("off");
   const loadTokenRef = useRef(0);
   const autoplayRef = useRef(settings.autoplay);
   autoplayRef.current = settings.autoplay;
-  // Tracks played during the current playback session; `next` skips over them
-  // so a playlist hands over to its first unplayed track.
+  // Tracks played during the current playback session.
   const playedRef = useRef<Set<number>>(new Set());
   // Where to seek after restoring a session; 0 means "start from the top".
   const resumePositionRef = useRef(0);
+  // Shuffled id order; the visible queue keeps its original order so it can be
+  // restored when shuffle is turned off.
+  const shuffleOrderRef = useRef<number[]>([]);
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -143,7 +185,7 @@ export function PlayerProvider({
   const [duration, setDuration] = useState(0);
   const [queue, setQueue] = useState<Track[]>([]);
   const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [error, setError] = useState<string | null>(null);
   const [equalizerActive, setEqualizerActive] = useState(() => !isAudioGraphBlocked());
   const [volume, setVolumeState] = useState(storedVolume);
@@ -154,19 +196,33 @@ export function PlayerProvider({
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
+  const fadeTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptsRef = useRef(0);
+
+  // Listening accounting: only elapsed playing time counts.
+  const listenRef = useRef<{ track: Track | null; seconds: number; lastTime: number }>({
+    track: null,
+    seconds: 0,
+    lastTime: 0,
+  });
+
   // Restore the last track so the player (and the widget that mirrors it) is
-  // never empty after a cold start. Nothing is auto-played: the user or the
-  // widget's play button starts it.
+  // never empty after a cold start. Nothing is auto-played.
   useEffect(() => {
     const saved = storedSession();
     if (!saved) return;
     queueRef.current = saved.queue;
     currentRef.current = saved.track;
     resumePositionRef.current = saved.position;
+    shuffleRef.current = Boolean(saved.shuffle);
+    repeatRef.current = normalizeRepeat(saved.repeat);
     setQueue(saved.queue);
     setCurrentTrack(saved.track);
     setCurrentTime(saved.position);
-    setDuration(saved.track.duration_seconds ?? saved.track.duration ?? 0);
+    setDuration(trackDuration(saved.track));
+    setShuffle(shuffleRef.current);
+    setRepeat(repeatRef.current);
   }, []);
 
   // Persist lazily (every few seconds) instead of on every tick.
@@ -177,7 +233,13 @@ export function PlayerProvider({
       try {
         window.localStorage.setItem(
           SESSION_KEY,
-          JSON.stringify({ track, queue: queueRef.current, position: audioRef.current?.currentTime ?? 0 }),
+          JSON.stringify({
+            track,
+            queue: queueRef.current,
+            position: audioRef.current?.currentTime ?? 0,
+            shuffle: shuffleRef.current,
+            repeat: repeatRef.current,
+          }),
         );
       } catch {
         // Storage full or blocked: resume is a convenience, not a requirement.
@@ -186,39 +248,183 @@ export function PlayerProvider({
     return () => window.clearInterval(timer);
   }, [audioRef]);
 
+  const cancelFade = useCallback(() => {
+    if (fadeTimerRef.current !== null) {
+      window.clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    const audio = audioRef.current;
+    if (audio) audio.volume = restoredVolume(volumeRef.current, mutedRef.current);
+  }, [audioRef]);
+
+  const cancelRetry = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    retryAttemptsRef.current = 0;
+  }, []);
+
+  const flushListen = useCallback(() => {
+    const entry = listenRef.current;
+    if (entry.track && entry.seconds > 0) {
+      commitListen(entry.track, entry.seconds);
+    }
+    entry.seconds = 0;
+  }, [commitListen]);
+  const flushListenRef = useRef(flushListen);
+  flushListenRef.current = flushListen;
+
+  const beginListen = useCallback((track: Track, at: number) => {
+    if (listenRef.current.track?.id !== track.id) {
+      flushListenRef.current();
+      listenRef.current = { track, seconds: 0, lastTime: at };
+    } else {
+      listenRef.current.lastTime = at;
+    }
+  }, []);
+
+  const start = useCallback(
+    async (track: Track, options: StartOptions = {}) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      const token = ++loadTokenRef.current;
+      if (!options.attempt) {
+        cancelRetry();
+        cancelFade();
+      }
+      setError(null);
+      setCurrentTime(0);
+      setDuration(trackDuration(track));
+      beginListen(track, 0);
+      try {
+        const offlineUrl = await resolveOfflineUrl(track);
+        // TapSeda rows must always resolve a fresh signed URL: a stored
+        // stream_url may be an expired signature. External previews have a
+        // stable direct URL.
+        const streamUrl =
+          offlineUrl ??
+          (track.source === "tapseda" || !track.stream_url
+            ? await getStreamUrl(track.slug)
+            : track.stream_url);
+        if (token !== loadTokenRef.current) return;
+        const origin = sourceOrigin(streamUrl);
+        if (!isAudioGraphBlocked(origin) && (await canProcessSource(streamUrl))) {
+          if (ensureAudioGraph(audio)) {
+            await resumeAudioGraph();
+          } else {
+            resetAudioGraphFallback(audio);
+            setEqualizerActive(false);
+          }
+        } else {
+          blockAudioGraph(origin);
+          resetAudioGraphFallback(audio);
+          setEqualizerActive(false);
+        }
+        // A previous fade (or a muted element) must never leave the next track
+        // silent while the slider shows a normal level.
+        audio.volume = restoredVolume(volumeRef.current, mutedRef.current);
+        audio.src = streamUrl;
+        audio.load();
+        await audio.play();
+        if (token !== loadTokenRef.current) return;
+        retryAttemptsRef.current = 0;
+        const resumeAt = options.seekTo ?? resumePositionRef.current;
+        if (resumeAt >= 0) {
+          resumePositionRef.current = 0;
+          const limit = audio.duration || trackDuration(track);
+          const target = clampSeek(resumeAt, limit);
+          if (target !== null && (limit === 0 || target < limit - 3)) {
+            try {
+              audio.currentTime = target;
+            } catch {
+              // Seeking can fail on a stream that has not buffered yet.
+            }
+          }
+        }
+      } catch (cause) {
+        if (token !== loadTokenRef.current) return;
+        // A current-attempt AbortError used to be swallowed, which left the
+        // play button doing nothing with no message and no retry.
+        const aborted = cause instanceof DOMException && cause.name === "AbortError";
+        const failure = aborted ? abortedPlaybackFailure() : classifyPlaybackError(cause);
+        const attempt = options.attempt ?? 0;
+        if (failure.retryable && canRetryStream(attempt) && retryTimerRef.current === null) {
+          retryAttemptsRef.current = attempt + 1;
+          const preserve = options.seekTo ?? 0;
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            void start(track, { attempt: attempt + 1, seekTo: preserve });
+          }, retryDelayMs(attempt));
+        } else {
+          setError(failure.message);
+        }
+      }
+    },
+    [audioRef, beginListen, cancelFade, cancelRetry, resolveOfflineUrl],
+  );
+  const startRef = useRef(start);
+  startRef.current = start;
+
+  /** Reconnect to a stream after the element reports a temporary failure. */
+  const recoverStream = useCallback((preserveSeconds: number) => {
+    const track = listenRef.current.track ?? currentRef.current;
+    if (!track || retryTimerRef.current !== null) return;
+    const attempt = retryAttemptsRef.current;
+    if (!canRetryStream(attempt)) {
+      setError(classifyPlaybackError(new Error("network")).message);
+      return;
+    }
+    retryAttemptsRef.current = attempt + 1;
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      void startRef.current(track, { attempt: attempt + 1, seekTo: preserveSeconds });
+    }, retryDelayMs(attempt));
+  }, []);
+
   /** Fade the master volume out over a few seconds, then stop playback. */
   const fadeOutAndSleep = useCallback(() => {
     const audio = audioRef.current;
+    cancelFade();
     if (!audio) {
       setIsPlaying(false);
       setSleepAtMs(null);
       return;
     }
-    const steps = 12;
-    const fadeMs = 4000;
+    const base = restoredVolume(volumeRef.current, mutedRef.current);
     let step = 0;
-    const tick = () => {
+    fadeTimerRef.current = window.setInterval(() => {
       step += 1;
-      const next = Math.max(0, (1 - step / steps) * (mutedRef.current ? 0 : volumeRef.current));
       try {
-        audio.volume = next;
+        audio.volume = fadeVolume(step, base, SLEEP_FADE_STEPS);
       } catch {
         // Audio element may already be torn down.
       }
-      if (step >= steps) {
+      if (step >= SLEEP_FADE_STEPS) {
+        if (fadeTimerRef.current !== null) window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
         try {
-          void audio.pause();
+          audio.pause();
         } catch {
           // Ignore pause races with a seek.
         }
+        // Restore immediately: the element is paused, so this is inaudible, and
+        // the next play starts at the user's real volume.
+        audio.volume = base;
+        flushListenRef.current();
         setIsPlaying(false);
         setSleepAtMs(null);
-        return;
       }
-      window.setTimeout(tick, fadeMs / steps);
-    };
-    tick();
-  }, [audioRef]);
+    }, SLEEP_FADE_MS / SLEEP_FADE_STEPS);
+  }, [audioRef, cancelFade]);
+
+  const setSleepAt = useCallback(
+    (epochMs: number | null) => {
+      if (epochMs === null) cancelFade();
+      setSleepAtMs(epochMs);
+    },
+    [cancelFade],
+  );
 
   // Sleep timer: fires at the requested epoch and fades out before pausing.
   useEffect(() => {
@@ -232,51 +438,22 @@ export function PlayerProvider({
     return () => window.clearTimeout(timer);
   }, [sleepAtMs, fadeOutAndSleep]);
 
-  const start = useCallback(
-    async (track: Track) => {
-      const audio = audioRef.current;
-      if (!audio) return;
-      const token = ++loadTokenRef.current;
-      setError(null);
-      setCurrentTime(0);
-      setDuration(track.duration_seconds ?? track.duration ?? 0);
-      try {
-        const offlineUrl = await resolveOfflineUrl(track);
-        const streamUrl = offlineUrl ?? track.stream_url ?? (await getStreamUrl(track.slug));
-        if (token !== loadTokenRef.current) return;
-        if (!isAudioGraphBlocked() && (await canProcessSource(streamUrl))) {
-          ensureAudioGraph(audio);
-          await resumeAudioGraph();
-        } else {
-          blockAudioGraph();
-          setEqualizerActive(false);
-        }
-        audio.src = streamUrl;
-        audio.load();
-        await audio.play();
-        const resumeAt = resumePositionRef.current;
-        if (resumeAt > 0) {
-          resumePositionRef.current = 0;
-          const limit = audio.duration || (track.duration_seconds ?? track.duration ?? 0);
-          if (!Number.isFinite(limit) || limit === 0 || resumeAt < limit - 3) {
-            try {
-              audio.currentTime = resumeAt;
-            } catch {
-              // Seeking can fail on a stream that has not buffered yet.
-            }
-          }
-        }
-      } catch (cause) {
-        if (token !== loadTokenRef.current) return;
-        if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : tr("Could not start playback.", "پخش شروع نشد."));
-      }
+  // Never leave a fade interval running after the provider unmounts.
+  useEffect(
+    () => () => {
+      if (fadeTimerRef.current !== null) window.clearInterval(fadeTimerRef.current);
+      if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+      flushListenRef.current();
     },
-    [audioRef, resolveOfflineUrl],
+    [],
   );
 
   const play = useCallback(
     (track: Track, nextQueue?: Track[]) => {
+      if (!isTrackPlayable(track)) {
+        setError(tr("This track is not available for playback right now.", "این آهنگ در حال حاضر قابل پخش نیست."));
+        return;
+      }
       const resolvedQueue =
         nextQueue && nextQueue.length > 0
           ? nextQueue
@@ -284,13 +461,13 @@ export function PlayerProvider({
             ? queueRef.current
             : [track];
       const withTrack = resolvedQueue.some((item) => item.id === track.id) ? resolvedQueue : [track, ...resolvedQueue];
-      // A brand-new queue starts a fresh "played" set, otherwise tracks played
-      // earlier in the session would be treated as already played forever.
       const sameQueue =
         queueRef.current.length === withTrack.length &&
         queueRef.current.every((item, index) => item.id === withTrack[index].id);
-      if (!sameQueue) playedRef.current.clear();
-      // A deliberate play starts from the top, never from the restored position.
+      if (!sameQueue) {
+        playedRef.current.clear();
+        shuffleOrderRef.current = [];
+      }
       resumePositionRef.current = 0;
       queueRef.current = withTrack;
       currentRef.current = track;
@@ -312,6 +489,38 @@ export function PlayerProvider({
     [play],
   );
 
+  const playFrom = useCallback(
+    (seconds: number) => {
+      const track = currentRef.current;
+      if (!track || !isTrackPlayable(track)) return;
+      const limit = trackDuration(track);
+      const target = clampSeek(seconds, limit);
+      if (target === null) return;
+      const audio = audioRef.current;
+      const resume = audio && audio.src && !audio.error;
+      if (resume) {
+        cancelFade();
+        resumePositionRef.current = 0;
+        try {
+          audio.currentTime = target;
+        } catch {
+          // Ignore an unbuffered seek; the load handler will not overwrite it.
+        }
+        setCurrentTime(target);
+        audio.volume = restoredVolume(volumeRef.current, mutedRef.current);
+        if (audio.paused) {
+          void audio.play().catch((cause: unknown) => {
+            if (cause instanceof DOMException && cause.name === "AbortError") return;
+            setError(classifyPlaybackError(cause).message);
+          });
+        }
+      } else {
+        void start(track, { seekTo: target });
+      }
+    },
+    [audioRef, cancelFade, start],
+  );
+
   const pause = useCallback(() => {
     audioRef.current?.pause();
   }, [audioRef]);
@@ -323,27 +532,33 @@ export function PlayerProvider({
       audio.pause();
       return;
     }
+    cancelFade();
+    // Re-apply the intended level before every resume: this is what makes the
+    // sleep-timer fade safe.
+    audio.volume = restoredVolume(volumeRef.current, mutedRef.current);
     if (audio.src) {
-      if (!isAudioGraphBlocked() && isGraphReady()) {
+      if (!isAudioGraphBlocked(sourceOrigin(audio.src)) && isGraphReady()) {
         void resumeAudioGraph();
       }
       void audio.play().catch((cause: unknown) => {
         if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : tr("Could not resume playback.", "ادامه‌ی پخش ممکن نشد."));
+        setError(classifyPlaybackError(cause).message);
       });
     } else {
       void start(currentRef.current);
     }
-  }, [audioRef, start]);
+  }, [audioRef, cancelFade, start]);
 
   const seek = useCallback(
     (seconds: number) => {
       const audio = audioRef.current;
       if (!audio) return;
       const maximum = Number.isFinite(audio.duration) ? audio.duration : duration;
-      const safe = Math.min(Math.max(seconds, 0), maximum || 0);
+      const safe = clampSeek(seconds, maximum) ?? 0;
       audio.currentTime = safe;
       setCurrentTime(safe);
+      const entry = listenRef.current;
+      entry.lastTime = safe;
     },
     [audioRef, duration],
   );
@@ -352,7 +567,7 @@ export function PlayerProvider({
     (nextVolume: number) => {
       const safe = Math.min(Math.max(nextVolume, 0), 1);
       setVolumeState(safe);
-      if (audioRef.current) audioRef.current.volume = safe;
+      if (audioRef.current) audioRef.current.volume = restoredVolume(safe, mutedRef.current);
       try {
         window.localStorage.setItem(VOLUME_KEY, String(safe));
       } catch {
@@ -378,6 +593,7 @@ export function PlayerProvider({
   const enqueue = useCallback((track: Track) => {
     if (queueRef.current.some((item) => item.id === track.id)) return;
     queueRef.current = [...queueRef.current, track];
+    shuffleOrderRef.current = [];
     setQueue(queueRef.current);
   }, []);
 
@@ -391,16 +607,15 @@ export function PlayerProvider({
       const insertAt = index < 0 ? 0 : index + 1;
       queueRef.current = [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
     }
+    shuffleOrderRef.current = [];
     setQueue(queueRef.current);
   }, []);
 
-  const removeFromQueue = useCallback(
-    (trackId: number) => {
-      queueRef.current = queueRef.current.filter((item) => item.id !== trackId);
-      setQueue(queueRef.current);
-    },
-    [],
-  );
+  const removeFromQueue = useCallback((trackId: number) => {
+    queueRef.current = queueRef.current.filter((item) => item.id !== trackId);
+    shuffleOrderRef.current = [];
+    setQueue(queueRef.current);
+  }, []);
 
   const moveInQueue = useCallback((from: number, to: number) => {
     const items = [...queueRef.current];
@@ -408,16 +623,16 @@ export function PlayerProvider({
     const [moved] = items.splice(from, 1);
     items.splice(to, 0, moved);
     queueRef.current = items;
+    shuffleOrderRef.current = [];
     setQueue(items);
   }, []);
 
   const clearQueue = useCallback(() => {
     queueRef.current = currentRef.current ? [currentRef.current] : [];
+    shuffleOrderRef.current = [];
     setQueue(queueRef.current);
   }, []);
 
-  // When the queue runs out and autoplay is on, keep the session going with
-  // tracks related to what just finished instead of stopping dead.
   const suggestBusyRef = useRef(false);
   const extendWithSuggestions = useCallback(
     async (seed: Track) => {
@@ -425,8 +640,6 @@ export function PlayerProvider({
       suggestBusyRef.current = true;
       try {
         const related = await getRelatedTracks(seed, 10);
-        // The listener may have started another track while the related list
-        // was loading; never hijack playback in that case.
         if (currentRef.current?.id !== seed.id) return;
         const known = new Set(queueRef.current.map((item) => item.id));
         const fresh = related.filter((item) => !known.has(item.id));
@@ -443,37 +656,53 @@ export function PlayerProvider({
     [play],
   );
 
+  const ensureShuffleOrder = useCallback(() => {
+    const ids = queueRef.current.map((item) => item.id);
+    const currentId = currentRef.current?.id;
+    const valid =
+      shuffleOrderRef.current.length === ids.length &&
+      ids.every((id) => shuffleOrderRef.current.includes(id));
+    if (!valid || currentId === undefined) {
+      shuffleOrderRef.current = buildShuffleOrder(ids, currentId ?? -1);
+    }
+    return shuffleOrderRef.current;
+  }, []);
+
   const next = useCallback(() => {
     const items = queueRef.current;
     const current = currentRef.current;
     if (items.length === 0 || !current) return;
+    flushListenRef.current();
     if (shuffleRef.current && items.length > 1) {
-      let index = Math.floor(Math.random() * items.length);
-      if (items[index].id === current.id) index = (index + 1) % items.length;
-      play(items[index], items);
+      const target = stepShuffled(
+        ensureShuffleOrder(),
+        current.id,
+        1,
+        repeatRef.current === "all",
+      );
+      if (target !== null) {
+        const track = items.find((item) => item.id === target);
+        if (track) {
+          play(track, items);
+          return;
+        }
+      }
+      // The shuffled order is used up and all-repeat is off: end the queue
+      // instead of silently falling back to playlist order.
+      if (autoplayRef.current) void extendWithSuggestions(current);
+      else audioRef.current?.pause();
       return;
     }
     const position = items.findIndex((item) => item.id === current.id);
-
-    // Advance strictly one step through the queue. The old implementation
-    // skipped every track that had ever been played in the session, so once a
-    // queue had been heard through, `next()` ran past its end and the player
-    // stopped dead instead of continuing.
-    if (position >= 0 && position < items.length - 1) {
-      const target = items[position + 1];
-      playedRef.current.add(target.id);
-      play(target, items);
+    const target = advanceIndex(position, items.length, repeatRef.current === "all");
+    if (target !== null) {
+      play(items[target], items);
       return;
     }
-    if (position < 0) {
-      play(items[0], items);
-      return;
-    }
-
     // End of the queue: only related-track autoplay may keep the session alive.
     if (autoplayRef.current) void extendWithSuggestions(current);
     else audioRef.current?.pause();
-  }, [audioRef, play, extendWithSuggestions]);
+  }, [audioRef, ensureShuffleOrder, extendWithSuggestions, play]);
 
   const prev = useCallback(() => {
     const items = queueRef.current;
@@ -483,20 +712,45 @@ export function PlayerProvider({
     if (audio && audio.currentTime > 4) {
       audio.currentTime = 0;
       setCurrentTime(0);
+      listenRef.current.lastTime = 0;
       return;
+    }
+    flushListenRef.current();
+    if (shuffleRef.current && items.length > 1) {
+      const target = stepShuffled(ensureShuffleOrder(), current.id, -1);
+      const track = target === null ? null : items.find((item) => item.id === target);
+      if (track) {
+        play(track, items);
+        return;
+      }
     }
     const position = items.findIndex((item) => item.id === current.id);
     play(items[(position - 1 + items.length) % items.length], items);
-  }, [audioRef, play]);
+  }, [audioRef, ensureShuffleOrder, play]);
 
   const toggleShuffle = useCallback(() => {
     shuffleRef.current = !shuffleRef.current;
+    shuffleOrderRef.current = shuffleRef.current ? ensureShuffleOrder() : [];
     setShuffle(shuffleRef.current);
-  }, []);
+  }, [ensureShuffleOrder]);
+
+  const setShuffleMode = useCallback(
+    (enabled: boolean) => {
+      shuffleRef.current = enabled;
+      shuffleOrderRef.current = enabled ? ensureShuffleOrder() : [];
+      setShuffle(enabled);
+    },
+    [ensureShuffleOrder],
+  );
 
   const toggleRepeat = useCallback(() => {
-    repeatRef.current = !repeatRef.current;
+    repeatRef.current = nextRepeatMode(repeatRef.current);
     setRepeat(repeatRef.current);
+  }, []);
+
+  const setRepeatMode = useCallback((mode: RepeatMode) => {
+    repeatRef.current = mode;
+    setRepeat(mode);
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
@@ -504,25 +758,46 @@ export function PlayerProvider({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onTime = () => setCurrentTime(audio.currentTime || 0);
+    const onTime = () => {
+      const now = audio.currentTime || 0;
+      const entry = listenRef.current;
+      const track = currentRef.current;
+      if (track && entry.track?.id !== track.id) {
+        entry.track = track;
+        entry.seconds = 0;
+        entry.lastTime = now;
+      }
+      entry.seconds += listeningDelta(entry.lastTime, now, !audio.paused);
+      entry.lastTime = now;
+      setCurrentTime(now);
+    };
     const onMeta = () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
     const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    const onPause = () => {
+      setIsPlaying(false);
+      flushListenRef.current();
+    };
     const onEnded = () => {
-      if (repeatRef.current) {
+      flushListenRef.current();
+      if (repeatRef.current === "one") {
+        audio.volume = restoredVolume(volumeRef.current, mutedRef.current);
         audio.currentTime = 0;
+        listenRef.current.lastTime = 0;
         void audio.play().catch((cause: unknown) => {
-          console.error("Repeat playback failed", cause);
-          setError(cause instanceof Error ? cause.message : tr("Could not replay the track.", "پخش دوباره‌ی آهنگ ممکن نشد."));
+          if (cause instanceof DOMException && cause.name === "AbortError") return;
+          setError(classifyPlaybackError(cause).message);
         });
         return;
       }
-      // A finished track always hands over to the next item in the queue. The
-      // `autoplay` setting only decides what happens *after* the queue ends.
       next();
     };
-    const onError = () =>
-      setError(tr("The audio file could not be played. It may be unavailable or region-locked.", "فایل صوتی پخش نشد. ممکن است در دسترس نباشد یا محدودیت منطقه‌ای داشته باشد."));
+    const onError = () => {
+      if (!audio.src) return;
+      // MediaError codes: 1 aborted (ignore), 2 network, 3 decode, 4 source.
+      const code = audio.error?.code ?? 2;
+      if (code === 1) return;
+      recoverStream(audio.currentTime || 0);
+    };
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("durationchange", onMeta);
@@ -539,11 +814,23 @@ export function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [audioRef, next]);
+  }, [audioRef, next, recoverStream]);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
-  }, [audioRef, volume]);
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flushListenRef.current();
+    };
+    window.addEventListener("pagehide", onHidden);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", onHidden);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = restoredVolume(volume, muted);
+  }, [audioRef, volume, muted]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
@@ -563,6 +850,7 @@ export function PlayerProvider({
       equalizerActive,
       play,
       playAt,
+      playFrom,
       pause,
       toggle,
       seek,
@@ -577,9 +865,11 @@ export function PlayerProvider({
       prev,
       toggleShuffle,
       toggleRepeat,
+      setShuffleMode,
+      setRepeatMode,
       clearError,
       sleepAtMs,
-      setSleepAt: (epochMs: number | null) => setSleepAtMs(epochMs),
+      setSleepAt,
       fadeOutAndSleep,
     }),
     [
@@ -594,6 +884,7 @@ export function PlayerProvider({
       equalizerActive,
       play,
       playAt,
+      playFrom,
       pause,
       toggle,
       seek,
@@ -608,8 +899,12 @@ export function PlayerProvider({
       prev,
       toggleShuffle,
       toggleRepeat,
+      setShuffleMode,
+      setRepeatMode,
       clearError,
       sleepAtMs,
+      setSleepAt,
+      fadeOutAndSleep,
     ],
   );
 

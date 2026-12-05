@@ -57,6 +57,14 @@
         </receiver>
 
         <receiver
+            android:name=".NoisyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.media.AUDIO_BECOMING_NOISY" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".SirWWidgetProvider"
             android:exported="false"
             android:label="@string/app_name">

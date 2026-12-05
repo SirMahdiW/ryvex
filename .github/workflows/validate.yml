@@ -9,12 +9,18 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      live_checks:
+        description: "Also run tests that need live TapSeda/Spotify services"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  frontend:
+    name: Types, unit tests, production build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,5 +32,63 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: TypeScript and production build
+      - name: TypeScript
+        run: node node_modules/typescript/bin/tsc --noEmit
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Production build
         run: npm run build
+
+  server:
+    name: Import matching tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install proxy dependencies
+        run: npm ci --prefix server
+      - name: Run node:test suite
+        run: npm test --prefix server
+
+  rust:
+    name: Rust unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            patchelf
+      - name: Frontend assets required by generate_context!
+        run: |
+          npm ci
+          npm run build
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # Hermetic by default: live-service tests are #[ignore]d so a flaky
+      # upstream API can never fail the pipeline.
+      - name: Unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Live service checks (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && inputs.live_checks
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored

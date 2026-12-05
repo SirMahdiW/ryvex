@@ -1452,6 +1452,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "live TapSeda search; run with `cargo test -- --ignored`"]
     async fn live_search_returns_the_queried_title() {
         let state = AppState::new();
         let tracks = state
@@ -1466,6 +1467,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "live TapSeda stream; run with `cargo test -- --ignored`"]
     async fn test_get_stream_url_returns_playable_url() {
         use reqwest::header::{CONTENT_TYPE, RANGE};
 
@@ -1508,6 +1510,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "live free-API previews; run with `cargo test -- --ignored`"]
     async fn free_apis_return_previews() {
         let state = AppState::new();
         let tracks = state.search_external("khodafez").await.expect("free APIs failed");
