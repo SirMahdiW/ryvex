@@ -275,20 +275,17 @@ class SirWWidgetProvider : AppWidgetProvider() {
     }
 
     /**
-     * Transport buttons open the activity through a system PendingIntent.
-     * A manifest receiver cannot start an activity from the background on
-     * Android 10+, which is why tapping play on a killed app did nothing.
-     * MainActivity receives the action, restores the saved session and applies
-     * it as soon as the React player is mounted.
+     * Transport buttons broadcast into the player instead of opening the UI.
+     * A foreground service keeps the process alive in the background, so the
+     * receiver can still reach the player when the app is not on screen.
+     * If the process was killed there is no audio to control, so the tap stays
+     * silent rather than dragging the user into the app.
      */
     private fun actionIntent(context: Context, requestCode: Int, action: String): PendingIntent =
-      PendingIntent.getActivity(
+      PendingIntent.getBroadcast(
         context,
         requestCode,
-        Intent(context, MainActivity::class.java).apply {
-          this.action = action
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        },
+        Intent(context, MediaActionReceiver::class.java).apply { this.action = action },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 

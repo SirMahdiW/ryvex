@@ -230,6 +230,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
         .build()
     )
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    PlaybackService.stop(context)
     SirWWidgetProvider.pushTrack(context, "", "", false)
   }
 
@@ -237,6 +238,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     if (released) return
     released = true
     if (active === this) active = null
+    PlaybackService.stop(context)
     try {
       artworkExecutor.shutdownNow()
     } catch (_: Throwable) {
@@ -328,11 +330,15 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
 
     artwork?.let { builder.setLargeIcon(it) }
 
+    val notification = builder.build()
     try {
-      NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+      NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
     } catch (_: SecurityException) {
       // Notifications were denied by the system; playback itself is unaffected.
     }
+    // Run as a foreground service so the process (and the WebView player behind
+    // it) survives while the app is in the background.
+    PlaybackService.keepAlive(context, notification)
   }
 
   private fun action(actionName: String, requestCode: Int): PendingIntent {
