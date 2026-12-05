@@ -191,20 +191,32 @@ class SirWWidgetProvider : AppWidgetProvider() {
       return String.format(java.util.Locale.US, "%d:%02d", safe / 60, safe % 60)
     }
 
-    private fun layoutId(context: Context, widgetId: Int): Int {
-      val manager = AppWidgetManager.getInstance(context)
+    /**
+     * Current footprint in dp. The option keys must be the AppWidgetManager
+     * constants: a literal "minWidth" lookup silently falls back to the
+     * defaults, which used to pin every widget to the small layout.
+     */
+    private fun widgetSize(context: Context, widgetId: Int): Pair<Float, Float> {
       val options = try {
-        manager?.getAppWidgetOptions(widgetId)
+        AppWidgetManager.getInstance(context)?.getAppWidgetOptions(widgetId)
       } catch (_: Exception) {
         null
       }
-      val minWidthDp = (options?.getInt("minWidth", 320) ?: 320).toFloat()
-      val minHeightDp = (options?.getInt("minHeight", 146) ?: 146).toFloat()
+      // Some launchers report 0 until the first resize; use the 4x2 footprint
+      // the medium card is designed around instead of collapsing to small.
+      val width = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+      val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+      return (if (width > 0) width.toFloat() else 320f) to
+        (if (height > 0) height.toFloat() else 146f)
+    }
+
+    private fun layoutId(context: Context, widgetId: Int): Int {
+      val (widthDp, heightDp) = widgetSize(context, widgetId)
       // Truly adaptive: the medium card needs both width and height headroom.
       // A tall-narrow cell falls back to the small card instead of squeezing.
       return when {
-        minWidthDp >= 460f -> R.layout.widget_sirw_large
-        minWidthDp >= 230f && minHeightDp >= 150f -> R.layout.widget_sirw
+        widthDp >= 460f -> R.layout.widget_sirw_large
+        widthDp >= 230f && heightDp >= 110f -> R.layout.widget_sirw
         else -> R.layout.widget_sirw_small
       }
     }
@@ -226,18 +238,18 @@ class SirWWidgetProvider : AppWidgetProvider() {
       val cover = prefs.getString(KEY_COVER, "") ?: ""
       val lyric = prefs.getString(KEY_LYRIC, "") ?: ""
 
-      val manager = AppWidgetManager.getInstance(context) ?: return buildMedium(context, prefs, "", "", false, 0, 0, "", "", "", "")
-      val options = try {
-        manager.getAppWidgetOptions(widgetId)
-      } catch (_: Exception) {
-        null
-      }
-      val minWidthDp = (options?.getInt("minWidth", 320) ?: 320).toFloat()
-      val minHeightDp = (options?.getInt("minHeight", 146) ?: 146).toFloat()
+      AppWidgetManager.getInstance(context) ?: return buildMedium(context, prefs, "", "", false, 0, 0, "", "", "", "")
+      val (widthDp, heightDp) = widgetSize(context, widgetId)
+      android.util.Log.d("SirWWidget", "widget id=$widgetId ${widthDp.toInt()}x${heightDp.toInt()}dp")
 
-      val views = when {
-        minWidthDp >= 460f -> buildLarge(context, prefs, title, artist, playing, positionMs, durationMs, shuffle, repeat, nextTitle, nextArtist, cover, lyric)
-        minWidthDp >= 230f && minHeightDp >= 150f -> buildMedium(context, prefs, title, artist, playing, positionMs, durationMs, nextTitle, nextArtist, cover, lyric)
+      val layout = when {
+        widthDp >= 460f -> R.layout.widget_sirw_large
+        widthDp >= 230f && heightDp >= 110f -> R.layout.widget_sirw
+        else -> R.layout.widget_sirw_small
+      }
+      val views = when (layout) {
+        R.layout.widget_sirw_large -> buildLarge(context, prefs, title, artist, playing, positionMs, durationMs, shuffle, repeat, nextTitle, nextArtist, cover, lyric)
+        R.layout.widget_sirw -> buildMedium(context, prefs, title, artist, playing, positionMs, durationMs, nextTitle, nextArtist, cover, lyric)
         else -> buildSmall(context, prefs, title, artist, playing, positionMs, durationMs)
       }
 
@@ -245,7 +257,7 @@ class SirWWidgetProvider : AppWidgetProvider() {
       val accent = accentFor(prefs.getString(KEY_THEME, "") ?: "")
       views.setInt(R.id.widget_root, "setBackgroundResource", accent.background)
       views.setInt(R.id.widget_play, "setBackgroundResource", accent.play)
-      if (minWidthDp >= 460f) {
+      if (layout == R.layout.widget_sirw_large) {
         views.setImageViewResource(
           R.id.widget_shuffle,
           if (shuffle) accent.shuffleOn else R.drawable.ic_widget_shuffle_off,
@@ -552,6 +564,16 @@ class SirWWidgetProvider : AppWidgetProvider() {
 
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     for (id in ids) manager.updateAppWidget(id, buildViews(context, id))
+  }
+
+  /** The launcher resizes in place; rebuild so the right layout appears. */
+  override fun onAppWidgetOptionsChanged(
+    context: Context,
+    manager: AppWidgetManager,
+    appWidgetId: Int,
+    newOptions: android.os.Bundle,
+  ) {
+    manager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId))
   }
 
   override fun onDeleted(context: Context, appWidgetIds: IntArray) {}

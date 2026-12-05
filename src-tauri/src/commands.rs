@@ -112,6 +112,47 @@ pub async fn api_get(path: String) -> Result<serde_json::Value, String> {
         .map_err(|error| format!("could not parse the catalogue: {error}"))
 }
 
+/// Look up lyrics for a track on LRCLIB, a free and open lyrics database that
+/// needs no API key. The mobile webview cannot call it directly (CORS), so the
+/// native side performs the request and hands the raw result back to JS, which
+/// owns matching, parsing and caching.
+#[tauri::command]
+pub async fn lyrics_lookup(
+    title: String,
+    artist: String,
+    duration: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    let mut url = reqwest::Url::parse("https://lrclib.net/api/search")
+        .map_err(|error| error.to_string())?;
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("track_name", title.trim());
+        query.append_pair("artist_name", artist.trim());
+        if let Some(seconds) = duration {
+            if seconds > 0 {
+                query.append_pair("duration", &seconds.to_string());
+            }
+        }
+    }
+    let client = reqwest::Client::builder()
+        .user_agent("SirW-music/0.3.0 (https://tapseda.com)")
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|error| format!("network error: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {} from LRCLIB", response.status()));
+    }
+    response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| format!("could not parse lyrics: {error}"))
+}
+
 #[tauri::command]
 pub async fn search_tracks(query: String, state: State<'_, AppState>) -> Result<Vec<Track>, String> {
     state

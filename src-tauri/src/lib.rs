@@ -33,7 +33,8 @@ pub fn run() {
             commands::download_track,
             commands::read_downloaded_track,
             commands::delete_downloaded_track,
-            commands::api_get
+            commands::api_get,
+            commands::lyrics_lookup
         ])
         .run(tauri::generate_context!())
         .expect("error while running tapseda-player");

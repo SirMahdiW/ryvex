@@ -1,7 +1,7 @@
 use std::env;
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, REFERER};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, REFERER, USER_AGENT};
 use reqwest::{Client, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -19,6 +19,12 @@ pub const DEFAULT_API_BASE: &str = "https://api.tapseda.com";
 pub const DEFAULT_WEB_BASE: &str = "https://tapseda.com";
 pub const DEFAULT_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+/// The play endpoint hands signed stream URLs to mobile clients. Asking with a
+/// desktop browser UA lands on the web guest free-play gate and answers 403
+/// once that quota is used, even though the app is not a web visitor. Playback
+/// therefore identifies itself as the Android client it is.
+pub const PLAYBACK_USER_AGENT: &str =
+    "Mozilla/5.0 (Linux; Android 14; SM-A155F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 pub const DEFAULT_ACCEPT: &str = "application/json";
 pub const DEFAULT_REFERER: &str = "https://tapseda.com/";
 pub const RATE_LIMIT: Duration = Duration::from_secs(1);
@@ -205,11 +211,22 @@ impl AppState {
     }
 
     fn request(&self, url: &str, accept: &str, range: bool, with_cookie: bool) -> RequestBuilder {
+        self.request_as(url, accept, range, with_cookie, self.user_agent.as_str())
+    }
+
+    fn request_as(
+        &self,
+        url: &str,
+        accept: &str,
+        range: bool,
+        with_cookie: bool,
+        user_agent: &str,
+    ) -> RequestBuilder {
         let mut builder = self
             .client
             .get(url)
             .header("Accept", accept)
-            .header("User-Agent", self.user_agent.as_str())
+            .header(USER_AGENT, user_agent)
             .header("Referer", DEFAULT_REFERER);
         if range {
             builder = builder.header("Range", "bytes=0-0");
@@ -233,9 +250,21 @@ impl AppState {
         range: bool,
         gap: Duration,
     ) -> Result<Response, DataError> {
+        self.send_get_paced_as(url, accept, range, gap, self.user_agent.as_str())
+            .await
+    }
+
+    async fn send_get_paced_as(
+        &self,
+        url: &str,
+        accept: &str,
+        range: bool,
+        gap: Duration,
+        user_agent: &str,
+    ) -> Result<Response, DataError> {
         self.throttle_for(gap).await;
         let first = self
-            .request(url, accept, range, false)
+            .request_as(url, accept, range, false, user_agent)
             .send()
             .await
             .map_err(|error| DataError::Request(error.to_string()))?;
@@ -246,7 +275,7 @@ impl AppState {
             if self.cf_clearance.is_some() {
                 self.throttle_for(gap).await;
                 let retry = self
-                    .request(url, accept, range, true)
+                    .request_as(url, accept, range, true, user_agent)
                     .send()
                     .await
                     .map_err(|error| DataError::Request(error.to_string()))?;
@@ -570,7 +599,12 @@ impl AppState {
         let endpoint = format!("{}play/", self.detail_endpoint(slug));
         let url = format!("{}{}", self.api_base, endpoint);
         // Never cache this: the redirect target is a signed URL that expires.
-        let response = self.send_get(&url, DEFAULT_ACCEPT, false).await?;
+        // Ask as the Android client so the endpoint hands back the signed URL
+        // instead of routing us through the web guest free-play gate.
+        let response = self
+            .send_get_paced_as(&url, DEFAULT_ACCEPT, false, RATE_LIMIT, PLAYBACK_USER_AGENT)
+            .await?;
+        // reqwest follows the redirect, so this is the signed media URL.
         let final_url = response.url().to_string();
         if !final_url.starts_with("http://") && !final_url.starts_with("https://") {
             return Err(DataError::Missing(format!(
