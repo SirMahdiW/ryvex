@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { usePlayer } from "../context/PlayerContext";
+import { useLyrics } from "../context/LyricsContext";
+import { useUser } from "../context/UserContext";
+import { currentLyricLine } from "../context/LyricsContext";
 import { artistName, trackCover, trackDuration } from "../types";
 
 /**
@@ -12,6 +15,7 @@ import { artistName, trackCover, trackDuration } from "../types";
 interface SirWNativeBridge {
   update: (payload: string) => void;
   clear: () => void;
+  setTheme: (theme: string) => void;
 }
 
 declare global {
@@ -24,20 +28,69 @@ declare global {
       next: () => void;
       prev: () => void;
       seek: (seconds: number) => void;
+      setShuffle: () => void;
+      setRepeat: () => void;
+      openNowPlaying: () => void;
+      openLyrics: () => void;
     };
   }
 }
 
 export default function MediaSessionSync() {
-  const { currentTrack, isPlaying, toggle, next, prev, seek } = usePlayer();
-  const stateRef = useRef({ currentTrack, isPlaying, toggle, next, prev, seek });
-  stateRef.current = { currentTrack, isPlaying, toggle, next, prev, seek };
+  const { currentTrack, isPlaying, queue, toggle, next, prev, seek, shuffle, repeat, toggleShuffle, toggleRepeat } = usePlayer();
+  const lyrics = useLyrics();
+  const { settings } = useUser();
+
+  const stateRef = useRef({
+    currentTrack,
+    isPlaying,
+    queue,
+    toggle,
+    next,
+    prev,
+    seek,
+    shuffle,
+    repeat,
+    toggleShuffle,
+    toggleRepeat,
+    lyrics,
+    theme: settings.theme,
+  });
+  stateRef.current = {
+    currentTrack,
+    isPlaying,
+    queue,
+    toggle,
+    next,
+    prev,
+    seek,
+    shuffle,
+    repeat,
+    toggleShuffle,
+    toggleRepeat,
+    lyrics,
+    theme: settings.theme,
+  };
 
   const push = useCallback(() => {
     const bridge = window.SirWNative;
-    const track = stateRef.current.currentTrack;
+    const state = stateRef.current;
+    const track = state.currentTrack;
     if (!bridge || !track) return;
     const audio = document.querySelector("audio");
+    const seconds = audio?.currentTime ?? 0;
+
+    // "Up next" is a queue preview. With shuffle on it would be misleading, so
+    // the widget simply shows nothing rather than the wrong track.
+    let nextTrack = null as (typeof state.queue)[number] | null;
+    if (!state.shuffle) {
+      const index = state.queue.findIndex((item) => item.id === track.id);
+      if (index >= 0 && index < state.queue.length - 1) nextTrack = state.queue[index + 1];
+    }
+
+    const lyricLines = state.lyrics.lines;
+    const lyric = state.lyrics.synced ? currentLyricLine(lyricLines, seconds) : lyricLines[0]?.text ?? "";
+
     bridge.update(
       JSON.stringify({
         title: track.farsi_title || track.title,
@@ -45,8 +98,14 @@ export default function MediaSessionSync() {
         album: track.artist?.name ?? "",
         duration: Math.round(trackDuration(track) * 1000),
         cover: trackCover(track, "large") ?? "",
-        isPlaying: stateRef.current.isPlaying,
-        position: Math.round((audio?.currentTime ?? 0) * 1000),
+        isPlaying: state.isPlaying,
+        position: Math.round(seconds * 1000),
+        shuffle: Boolean(state.shuffle),
+        repeat: Boolean(state.repeat),
+        nextTitle: nextTrack ? nextTrack.farsi_title || nextTrack.title : "",
+        nextArtist: nextTrack ? artistName(nextTrack) : "",
+        lyric,
+        theme: state.theme,
       }),
     );
   }, []);
@@ -67,6 +126,14 @@ export default function MediaSessionSync() {
       next: () => stateRef.current.next(),
       prev: () => stateRef.current.prev(),
       seek: (seconds: number) => stateRef.current.seek(seconds),
+      setShuffle: () => stateRef.current.toggleShuffle(),
+      setRepeat: () => stateRef.current.toggleRepeat(),
+      openNowPlaying: () => {
+        window.location.hash = "#/nowplaying";
+      },
+      openLyrics: () => {
+        window.location.hash = "#/lyrics";
+      },
     };
     return () => {
       delete window.__sirwMedia;
@@ -83,6 +150,28 @@ export default function MediaSessionSync() {
     }
     pushRef.current();
   }, [currentTrack, isPlaying]);
+
+  // Shuffle / repeat / queue changes flow into the native media session + widget.
+  useEffect(() => {
+    pushRef.current();
+  }, [shuffle, repeat, queue]);
+
+  // Lyrics arrive asynchronously; refresh the widget so its lyric line and
+  // "up next" surface are never stale.
+  useEffect(() => {
+    pushRef.current();
+  }, [lyrics.lines, lyrics.status]);
+
+  // A theme switch repaints every surface, the widget included. This runs even
+  // when nothing is playing, so the widget is never stuck on the old accent.
+  useEffect(() => {
+    try {
+      window.SirWNative?.setTheme(settings.theme);
+    } catch {
+      // Older native shells do not expose setTheme; the payload still carries it.
+    }
+    pushRef.current();
+  }, [settings.theme]);
 
   // Seek and position updates flow into the media session too, so lock
   // screen and hardware buttons never drift behind an in-app seek. The native

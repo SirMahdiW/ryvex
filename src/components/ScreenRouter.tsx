@@ -6,6 +6,7 @@ import NowPlayingScreen from "../screens/NowPlayingScreen";
 import { PlaylistScreen, PlaylistsScreen } from "../screens/PlaylistScreens";
 import { PublicPlaylistScreen, PublicPlaylistsScreen } from "../screens/PublicPlaylistScreens";
 import { MixerScreen, MixersScreen } from "../screens/MixScreens";
+import LyricsScreen from "../screens/LyricsScreen";
 import { NotificationsScreen, PremiumScreen } from "../screens/PremiumScreens";
 import { ProfileScreen, SettingsScreen } from "../screens/AccountScreens";
 import QueueScreen from "../screens/QueueScreen";
@@ -76,6 +77,8 @@ export default function ScreenRouter({ data }: { data: AppData }) {
       return <QueueScreen />;
     case "nowplaying":
       return <NowPlayingScreen mobile={mobile} />;
+    case "lyrics":
+      return <LyricsScreen />;
     default:
       return <DesktopHome data={data} />;
   }

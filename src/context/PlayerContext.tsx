@@ -63,6 +63,36 @@ export function usePlayerTime(): PlayerTimeValue {
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 const VOLUME_KEY = "tapseda-player-volume";
 const MUTE_KEY = "sirw-music-muted";
+const SESSION_KEY = "sirw-playback-session";
+
+type SavedSession = {
+  track: Track;
+  queue: Track[];
+  position: number;
+};
+
+/**
+ * The last track stays on the home-screen widget after the app is killed, so
+ * the app has to remember it as well. Without this, tapping play on the widget
+ * opened an empty player and the tap looked broken.
+ */
+function storedSession(): SavedSession | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedSession>;
+    if (!parsed?.track || typeof parsed.track !== "object") return null;
+    const queue = Array.isArray(parsed.queue) && parsed.queue.length > 0 ? parsed.queue : [parsed.track];
+    const position = Number(parsed.position);
+    return {
+      track: parsed.track,
+      queue,
+      position: Number.isFinite(position) && position > 0 ? position : 0,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function storedVolume(): number {
   try {
@@ -101,6 +131,8 @@ export function PlayerProvider({
   // Tracks played during the current playback session; `next` skips over them
   // so a playlist hands over to its first unplayed track.
   const playedRef = useRef<Set<number>>(new Set());
+  // Where to seek after restoring a session; 0 means "start from the top".
+  const resumePositionRef = useRef(0);
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -113,6 +145,38 @@ export function PlayerProvider({
   const [equalizerActive, setEqualizerActive] = useState(() => !isAudioGraphBlocked());
   const [volume, setVolumeState] = useState(storedVolume);
   const [muted, setMuted] = useState(storedMuted);
+
+  // Restore the last track so the player (and the widget that mirrors it) is
+  // never empty after a cold start. Nothing is auto-played: the user or the
+  // widget's play button starts it.
+  useEffect(() => {
+    const saved = storedSession();
+    if (!saved) return;
+    queueRef.current = saved.queue;
+    currentRef.current = saved.track;
+    resumePositionRef.current = saved.position;
+    setQueue(saved.queue);
+    setCurrentTrack(saved.track);
+    setCurrentTime(saved.position);
+    setDuration(saved.track.duration_seconds ?? saved.track.duration ?? 0);
+  }, []);
+
+  // Persist lazily (every few seconds) instead of on every tick.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const track = currentRef.current;
+      if (!track) return;
+      try {
+        window.localStorage.setItem(
+          SESSION_KEY,
+          JSON.stringify({ track, queue: queueRef.current, position: audioRef.current?.currentTime ?? 0 }),
+        );
+      } catch {
+        // Storage full or blocked: resume is a convenience, not a requirement.
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [audioRef]);
 
   const start = useCallback(
     async (track: Track) => {
@@ -136,6 +200,18 @@ export function PlayerProvider({
         audio.src = streamUrl;
         audio.load();
         await audio.play();
+        const resumeAt = resumePositionRef.current;
+        if (resumeAt > 0) {
+          resumePositionRef.current = 0;
+          const limit = audio.duration || (track.duration_seconds ?? track.duration ?? 0);
+          if (!Number.isFinite(limit) || limit === 0 || resumeAt < limit - 3) {
+            try {
+              audio.currentTime = resumeAt;
+            } catch {
+              // Seeking can fail on a stream that has not buffered yet.
+            }
+          }
+        }
       } catch (cause) {
         if (token !== loadTokenRef.current) return;
         if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -154,6 +230,14 @@ export function PlayerProvider({
             ? queueRef.current
             : [track];
       const withTrack = resolvedQueue.some((item) => item.id === track.id) ? resolvedQueue : [track, ...resolvedQueue];
+      // A brand-new queue starts a fresh "played" set, otherwise tracks played
+      // earlier in the session would be treated as already played forever.
+      const sameQueue =
+        queueRef.current.length === withTrack.length &&
+        queueRef.current.every((item, index) => item.id === withTrack[index].id);
+      if (!sameQueue) playedRef.current.clear();
+      // A deliberate play starts from the top, never from the restored position.
+      resumePositionRef.current = 0;
       queueRef.current = withTrack;
       currentRef.current = track;
       playedRef.current.add(track.id);
@@ -287,6 +371,9 @@ export function PlayerProvider({
       suggestBusyRef.current = true;
       try {
         const related = await getRelatedTracks(seed, 10);
+        // The listener may have started another track while the related list
+        // was loading; never hijack playback in that case.
+        if (currentRef.current?.id !== seed.id) return;
         const known = new Set(queueRef.current.map((item) => item.id));
         const fresh = related.filter((item) => !known.has(item.id));
         if (fresh.length === 0) return;
@@ -313,30 +400,25 @@ export function PlayerProvider({
       return;
     }
     const position = items.findIndex((item) => item.id === current.id);
-    const last = position === items.length - 1;
-    if (last && !repeatRef.current) {
-      if (autoplayRef.current) void extendWithSuggestions(current);
-      else audioRef.current?.pause();
+
+    // Advance strictly one step through the queue. The old implementation
+    // skipped every track that had ever been played in the session, so once a
+    // queue had been heard through, `next()` ran past its end and the player
+    // stopped dead instead of continuing.
+    if (position >= 0 && position < items.length - 1) {
+      const target = items[position + 1];
+      playedRef.current.add(target.id);
+      play(target, items);
+      return;
+    }
+    if (position < 0) {
+      play(items[0], items);
       return;
     }
 
-    // Hand over to the first unplayed track of the current list, in order, so
-    // a playlist keeps playing forward instead of restarting a played track.
-    let targetIndex = repeatRef.current ? 0 : position + 1;
-    while (targetIndex < items.length && playedRef.current.has(items[targetIndex].id)) {
-      targetIndex += 1;
-    }
-    if (repeatRef.current && targetIndex >= items.length) targetIndex = 0;
-
-    const nextTrack = items[targetIndex];
-    if (nextTrack) {
-      playedRef.current.add(nextTrack.id);
-      play(nextTrack, items);
-      return;
-    }
-    // Every remaining track in this list has already been played. Keep the
-    // session going with related tracks instead of silently stopping.
+    // End of the queue: only related-track autoplay may keep the session alive.
     if (autoplayRef.current) void extendWithSuggestions(current);
+    else audioRef.current?.pause();
   }, [audioRef, play, extendWithSuggestions]);
 
   const prev = useCallback(() => {
@@ -381,7 +463,9 @@ export function PlayerProvider({
         });
         return;
       }
-      if (autoplayRef.current) next();
+      // A finished track always hands over to the next item in the queue. The
+      // `autoplay` setting only decides what happens *after* the queue ends.
+      next();
     };
     const onError = () =>
       setError(tr("The audio file could not be played. It may be unavailable or region-locked.", "فایل صوتی پخش نشد. ممکن است در دسترس نباشد یا محدودیت منطقه‌ای داشته باشد."));

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graphite card, accent bloom. Generated per theme. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#171C19"
+                android:centerColor="#0E1210"
+                android:endColor="#080A09"
+                android:type="linear" />
+            <corners android:radius="24dp" />
+            <stroke android:width="1dp" android:color="#33FFFFFF" />
+        </shape>
+    </item>
+
+    <item
+        android:width="300dp"
+        android:height="300dp"
+        android:gravity="top|end">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="150dp"
+                android:centerColor="#2E1ED760"
+                android:endColor="#001ED760" />
+        </shape>
+    </item>
+
+    <item
+        android:width="220dp"
+        android:height="220dp"
+        android:gravity="bottom|start">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="110dp"
+                android:centerColor="#141ED760"
+                android:endColor="#001ED760" />
+        </shape>
+    </item>
+
+    <item
+        android:height="1dp"
+        android:gravity="top">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#001ED760"
+                android:centerColor="#801ED760"
+                android:endColor="#001ED760" />
+        </shape>
+    </item>
+</layer-list>

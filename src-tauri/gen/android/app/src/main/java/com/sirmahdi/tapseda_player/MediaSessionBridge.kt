@@ -19,6 +19,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 
 /**
  * Spotify-style media surface for the WebView player.
@@ -37,22 +38,67 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     const val ACTION_TOGGLE = "com.sirmahdi.tapseda_player.TOGGLE"
     const val ACTION_NEXT = "com.sirmahdi.tapseda_player.NEXT"
     const val WIDGET_PLAY = "com.sirmahdi.tapseda_player.WIDGET_PLAY"
+    const val WIDGET_OPEN = "com.sirmahdi.tapseda_player.WIDGET_OPEN"
+    const val WIDGET_LYRICS = "com.sirmahdi.tapseda_player.WIDGET_LYRICS"
+    const val ACTION_SEEK = "com.sirmahdi.tapseda_player.SEEK"
+    const val ACTION_SHUFFLE = "com.sirmahdi.tapseda_player.SHUFFLE"
+    const val ACTION_REPEAT = "com.sirmahdi.tapseda_player.REPEAT"
 
     @Volatile
     var active: MediaSessionBridge? = null
 
+    /**
+     * Widget/notification taps that arrive while the WebView is gone. The
+     * receiver starts MainActivity; the activity replays this command once the
+     * React player has mounted. Without it a cold app swallowed every tap.
+     */
+    @Volatile
+    private var pendingCommand: Pair<String, Long>? = null
+
+    fun queuePendingCommand(action: String, positionMs: Long = -1L) {
+      pendingCommand = action to positionMs
+    }
+
+    fun consumePendingCommand(): Pair<String, Long>? {
+      val queued = pendingCommand
+      pendingCommand = null
+      return queued
+    }
+
     /** Broadcast receiver hook so the notification works without reopening the app. */
-    fun command(action: String) {
+    fun command(action: String, positionMs: Long = -1L) {
       val bridge = active ?: return
-      when (action) {
-        ACTION_PREV -> bridge.runJs("prev")
-        ACTION_TOGGLE -> bridge.runJs("toggle")
-        ACTION_NEXT -> bridge.runJs("next")
+      jsFor(action, positionMs)?.let { bridge.evalJs(it) }
+    }
+
+    /** JS expression that performs [action] inside `window.__sirwMedia`. */
+    fun jsFor(action: String, positionMs: Long = -1L): String? {
+      val call = "window.__sirwMedia && window.__sirwMedia."
+      return when (action) {
+        ACTION_PREV -> "${call}prev()"
+        ACTION_TOGGLE -> "${call}toggle()"
+        ACTION_NEXT -> "${call}next()"
+        ACTION_SEEK -> "${call}seek(${positionMs.coerceAtLeast(0L) / 1000.0})"
+        ACTION_SHUFFLE -> "${call}setShuffle()"
+        ACTION_REPEAT -> "${call}setRepeat()"
+        else -> null
       }
     }
 
     fun playFromWidget() {
       active?.runJs("toggle")
+    }
+
+    fun openNowPlaying(webView: android.webkit.WebView) {
+      webView.post {
+        webView.evaluateJavascript("window.__sirwMedia && window.__sirwMedia.openNowPlaying()", null)
+      }
+    }
+
+    fun openLyrics(webView: android.webkit.WebView) {
+      webView.post {
+        webView.evaluateJavascript("window.__sirwMedia && window.__sirwMedia.openLyrics()", null)
+      }
     }
   }
 
@@ -64,6 +110,14 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   private var durationMs = 0L
   private var positionMs = 0L
   private var playing = false
+  private var shuffle = false
+  private var repeat = false
+  private var nextTitle = ""
+  private var nextArtist = ""
+  private var lyric = ""
+  @Volatile
+  private var lastSignature = ""
+  private var lastPushedPositionMs = -1L
   private var artwork: Bitmap? = null
 
   /**
@@ -111,7 +165,15 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     durationMs = json.optLong("duration", 0L).coerceAtLeast(0L)
     positionMs = json.optLong("position", 0L).coerceAtLeast(0L)
     playing = json.optBoolean("isPlaying", false)
+    shuffle = json.optBoolean("shuffle", false)
+    repeat = json.optBoolean("repeat", false)
     val nextCover = json.optString("cover", "").ifBlank { null }
+    nextTitle = json.optString("nextTitle", "")
+    nextArtist = json.optString("nextArtist", "")
+    lyric = json.optString("lyric", "")
+
+    // The widget mirrors the app theme, not just the artwork.
+    SirWWidgetProvider.pushTheme(context, json.optString("theme", ""))
 
     if (nextCover != coverUrl) {
       coverUrl = nextCover
@@ -119,9 +181,32 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
       if (nextCover != null) loadArtwork(nextCover)
     }
 
+    SirWWidgetProvider.pushState(
+      context,
+      title,
+      artist,
+      playing,
+      positionMs,
+      durationMs,
+      shuffle,
+      repeat,
+      nextTitle,
+      nextArtist,
+      coverUrl ?: "",
+      lyric,
+    )
+
+    // `update()` is called on every throttled position tick. The notification and
+    // the media session only need rebuilding when something other than elapsed
+    // time changed; Android extrapolates the position from the playback speed.
+    val signature = "$title\u0000$artist\u0000$album\u0000$durationMs\u0000$playing\u0000${coverUrl ?: ""}\u0000$shuffle\u0000$repeat"
+    // A jump much larger than one tick means the listener seeked.
+    val seekJump = lastPushedPositionMs >= 0 && kotlin.math.abs(positionMs - lastPushedPositionMs) > 2500L
+    if (signature == lastSignature && !seekJump) return
+    lastSignature = signature
+    lastPushedPositionMs = positionMs
     pushMetadata()
     postNotification()
-    SirWWidgetProvider.pushTrack(context, title, artist, playing)
   }
 
   /** Playback stopped: drop the metadata and the notification but keep the
@@ -136,6 +221,8 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     durationMs = 0L
     positionMs = 0L
     playing = false
+    lastSignature = ""
+    lastPushedPositionMs = -1L
     session.setMetadata(null)
     session.setPlaybackState(
       PlaybackStateCompat.Builder()
@@ -164,10 +251,13 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
   }
 
-  private fun runJs(command: String) {
-    webView.post {
-      webView.evaluateJavascript("window.__sirwMedia && window.__sirwMedia.$command()", null)
-    }
+  private fun runJs(command: String, vararg args: Any?) {
+    val fn = "window.__sirwMedia && window.__sirwMedia.$command"
+    evalJs(if (args.isEmpty()) "$fn()" else "$fn(${args.joinToString(", ")})")
+  }
+
+  fun evalJs(js: String) {
+    webView.post { webView.evaluateJavascript(js, null) }
   }
 
   private fun pushMetadata() {

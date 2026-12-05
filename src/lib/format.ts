@@ -1,16 +1,17 @@
 /**
- * Deterministic graphite and lime gradients for generated artwork.
- * Muted, low-noise variations keep missing covers inside the brand.
+ * Deterministic graphite gradients layered with the active theme accent, so
+ * generated artwork (avatars, missing covers) follows the chosen theme instead
+ * of always being green.
  */
 import { isPersian, num, tr } from "./i18n";
 
 export const GRADIENTS = [
-  "linear-gradient(140deg, #1f1f1f 0%, #1ed760 100%)",
-  "linear-gradient(140deg, #121212 0%, #12833a 100%)",
-  "linear-gradient(140deg, #282828 0%, #1ed760 100%)",
-  "linear-gradient(140deg, #191919 0%, #0f6b32 100%)",
-  "linear-gradient(140deg, #1f1f1f 0%, #1db954 100%)",
-  "linear-gradient(140deg, #0d0d0d 0%, #17a94a 100%)",
+  "linear-gradient(140deg, #1f1f1f 0%, var(--accent) 100%)",
+  "linear-gradient(140deg, #121212 0%, rgba(var(--accent-rgb), 0.5) 100%)",
+  "linear-gradient(140deg, #282828 0%, var(--accent-2) 100%)",
+  "linear-gradient(140deg, #191919 0%, rgba(var(--accent-rgb), 0.32) 100%)",
+  "linear-gradient(140deg, #1f1f1f 0%, var(--accent-hover) 100%)",
+  "linear-gradient(140deg, #0d0d0d 0%, rgba(var(--accent-rgb), 0.68) 100%)",
 ];
 
 export function gradientFor(seed: string | number): string {

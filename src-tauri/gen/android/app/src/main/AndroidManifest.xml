@@ -43,6 +43,9 @@
                 <action android:name="com.sirmahdi.tapseda_player.PREV" />
                 <action android:name="com.sirmahdi.tapseda_player.TOGGLE" />
                 <action android:name="com.sirmahdi.tapseda_player.NEXT" />
+                <action android:name="com.sirmahdi.tapseda_player.SEEK" />
+                <action android:name="com.sirmahdi.tapseda_player.SHUFFLE" />
+                <action android:name="com.sirmahdi.tapseda_player.REPEAT" />
             </intent-filter>
         </receiver>
 

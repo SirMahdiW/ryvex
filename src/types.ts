@@ -192,7 +192,8 @@ export type View =
   | "notifications"
   | "queue"
   | "history"
-  | "nowplaying";
+  | "nowplaying"
+  | "lyrics";
 
 export interface Route {
   view: View;

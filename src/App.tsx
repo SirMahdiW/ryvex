@@ -2,6 +2,7 @@
 import Shell from "./components/Shell";
 import MediaSessionSync from "./components/MediaSessionSync";
 import { NavProvider } from "./context/NavContext";
+import { LyricsProvider } from "./context/LyricsContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { UserProvider } from "./context/UserContext";
 import { tr, useLanguage } from "./lib/i18n";
@@ -69,7 +70,7 @@ function parseHash(): Route | null {
   const known: View[] = [
     "home", "search", "browse", "library", "playlists", "playlist", "favorites", "downloads",
     "categories", "category", "artist", "album", "profile", "settings", "equalizer", "premium",
-    "notifications", "queue", "history", "nowplaying", "publicPlaylists", "publicPlaylist", "mixes", "mixer",
+    "notifications", "queue", "history", "nowplaying", "lyrics", "publicPlaylists", "publicPlaylist", "mixes", "mixer",
   ];
   if (!known.includes(view as View)) return null;
   return { view: view as View, param: param || undefined };
@@ -505,11 +506,13 @@ export default function App() {
   return (
     <UserProvider audioRef={audioRef}>
       <PlayerProvider audioRef={audioRef}>
+        <LyricsProvider>
         <NavProvider value={navApi}>
           <audio ref={audioRef} preload="metadata" />
           <MediaSessionSync />
           <Shell key={lang} data={data} />
         </NavProvider>
+        </LyricsProvider>
       </PlayerProvider>
     </UserProvider>
   );

@@ -4,6 +4,7 @@ import {
   CloudDownload,
   Heart,
   ListMusic,
+  MicVocal,
   Music2,
   Pause,
   Play,
@@ -18,6 +19,8 @@ import JalebiBars from "../components/JalebiBars";
 import SuggestedShelf from "../components/SuggestedShelf";
 import { Cover } from "../components/ui";
 import { useNav } from "../context/NavContext";
+import { useLyrics } from "../context/LyricsContext";
+import { currentLyricLine } from "../context/LyricsContext";
 import { usePlayer, usePlayerTime } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
 import { artistName, formatLongTime, formatTime, trackCover, trackDuration } from "../types";
@@ -55,6 +58,30 @@ function NowPlayingSeekBar({ fallbackDuration }: { fallbackDuration: number }) {
         <span>{formatTime(total)}</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * One-line lyrics preview. Isolated so playback position only re-renders this
+ * small element, never the whole now-playing screen.
+ */
+function LyricPreview({ onOpen }: { onOpen: () => void }) {
+  const { currentTime } = usePlayerTime();
+  const { status, lines, synced } = useLyrics();
+  if (status === "idle" || status === "loading") {
+    return <p className="mt-1 text-[11.5px] text-text-muted">{tr("Loading lyrics…", "در حال بارگذاری متن…")}</p>;
+  }
+  if (lines.length === 0) return null;
+  const text = synced ? currentLyricLine(lines, currentTime) : lines[0]?.text ?? "";
+  if (!text) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mt-1.5 block w-full truncate text-left text-[12px] italic text-text-muted transition-colors hover:text-text-secondary"
+    >
+      {text}
+    </button>
   );
 }
 
@@ -174,6 +201,9 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
           <button type="button" className="icon-button mobile-touch" onClick={() => navigate("queue")} aria-label={tr("Open queue", "باز کردن صف")}>
             <ListMusic size={20} strokeWidth={1.8} />
           </button>
+          <button type="button" className="icon-button mobile-touch" onClick={() => navigate("lyrics")} aria-label={tr("Open lyrics", "باز کردن متن آهنگ")}>
+            <MicVocal size={20} strokeWidth={1.8} />
+          </button>
         </div>
 
         <div className="now-playing-mobile-content app-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -193,6 +223,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               >
                 {artistName(currentTrack)}
               </button>
+              <LyricPreview onOpen={() => navigate("lyrics")} />
             </div>
             <button
               type="button"
@@ -289,6 +320,9 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
             </span>
           </div>
           <div className="flex items-center gap-1">
+            <button type="button" className="icon-button" onClick={() => navigate("lyrics")} aria-label={tr("Open lyrics", "باز کردن متن آهنگ")}>
+              <MicVocal size={17} />
+            </button>
             <button type="button" className="icon-button" onClick={() => navigate("queue")} aria-label={tr("Open queue", "باز کردن صف")}>
               <ListMusic size={17} />
             </button>
@@ -318,6 +352,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                 >
                   {artistName(currentTrack)}
                 </button>
+                <LyricPreview onOpen={() => navigate("lyrics")} />
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <button
@@ -417,6 +452,9 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                 </button>
                 <button type="button" className="btn" onClick={() => navigate("equalizer")}>
                   {tr("Equalizer", "اکولایزر")}
+                </button>
+                <button type="button" className="btn" onClick={() => navigate("lyrics")}>
+                  {tr("Lyrics", "متن آهنگ")}
                 </button>
               </div>
             </section>
