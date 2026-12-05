@@ -15,6 +15,8 @@ export interface LyricsValue {
   synced: boolean;
   error: string | null;
   retry: () => void;
+  /** Plays the current track from a specific lyric timestamp. */
+  playLine: (seconds: number) => void;
 }
 
 const EMPTY: LyricsValue = {
@@ -27,6 +29,7 @@ const EMPTY: LyricsValue = {
   synced: false,
   error: null,
   retry: () => {},
+  playLine: () => {},
 };
 
 const LyricsContext = createContext<LyricsValue>(EMPTY);
@@ -42,7 +45,7 @@ export function useLyrics(): LyricsValue {
  * for a previous track can never overwrite the current one.
  */
 export function LyricsProvider({ children }: { children: ReactNode }) {
-  const { currentTrack } = usePlayer();
+  const { currentTrack, seek, toggle, isPlaying } = usePlayer();
   const [value, setValue] = useState<Omit<LyricsValue, "retry">>(EMPTY);
   const tokenRef = useRef(0);
 
@@ -63,6 +66,7 @@ export function LyricsProvider({ children }: { children: ReactNode }) {
       matchedArtist: "",
       synced: false,
       error: null,
+      playLine: () => {},
     });
     void loadLyrics(track, { force })
       .then((doc) => {
@@ -76,6 +80,7 @@ export function LyricsProvider({ children }: { children: ReactNode }) {
           matchedArtist: doc.matchedArtist,
           synced: doc.synced,
           error: null,
+          playLine: () => {},
         });
       })
       .catch((cause: unknown) => {
@@ -89,6 +94,7 @@ export function LyricsProvider({ children }: { children: ReactNode }) {
           matchedArtist: "",
           synced: false,
           error: cause instanceof Error ? cause.message : String(cause),
+          playLine: () => {},
         });
       });
   }, [currentTrack]);
@@ -99,7 +105,18 @@ export function LyricsProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(() => fetchFor(true), [fetchFor]);
 
-  const contextValue = useMemo<LyricsValue>(() => ({ ...value, retry }), [value, retry]);
+  // "Play this lyric": seek to the line's timestamp and make sure the track is
+  // actually playing (a paused audio element resumes from the seek position).
+  const playLine = useCallback(
+    (seconds: number) => {
+      if (!currentTrack) return;
+      if (!isPlaying) toggle();
+      seek(seconds);
+    },
+    [currentTrack, isPlaying, seek, toggle],
+  );
+
+  const contextValue = useMemo<LyricsValue>(() => ({ ...value, retry, playLine }), [value, retry, playLine]);
 
   return <LyricsContext.Provider value={contextValue}>{children}</LyricsContext.Provider>;
 }

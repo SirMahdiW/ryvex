@@ -199,10 +199,13 @@ class SirWWidgetProvider : AppWidgetProvider() {
         null
       }
       val minWidthDp = (options?.getInt("minWidth", 320) ?: 320).toFloat()
+      val minHeightDp = (options?.getInt("minHeight", 146) ?: 146).toFloat()
+      // Truly adaptive: the medium card needs both width and height headroom.
+      // A tall-narrow cell falls back to the small card instead of squeezing.
       return when {
-        minWidthDp < 230f -> R.layout.widget_sirw_small
-        minWidthDp < 460f -> R.layout.widget_sirw
-        else -> R.layout.widget_sirw_large
+        minWidthDp >= 460f -> R.layout.widget_sirw_large
+        minWidthDp >= 230f && minHeightDp >= 150f -> R.layout.widget_sirw
+        else -> R.layout.widget_sirw_small
       }
     }
 
@@ -230,11 +233,12 @@ class SirWWidgetProvider : AppWidgetProvider() {
         null
       }
       val minWidthDp = (options?.getInt("minWidth", 320) ?: 320).toFloat()
+      val minHeightDp = (options?.getInt("minHeight", 146) ?: 146).toFloat()
 
       val views = when {
-        minWidthDp < 230f -> buildSmall(context, prefs, title, artist, playing, positionMs, durationMs)
-        minWidthDp < 460f -> buildMedium(context, prefs, title, artist, playing, positionMs, durationMs, nextTitle, nextArtist, cover, lyric)
-        else -> buildLarge(context, prefs, title, artist, playing, positionMs, durationMs, shuffle, repeat, nextTitle, nextArtist, cover, lyric)
+        minWidthDp >= 460f -> buildLarge(context, prefs, title, artist, playing, positionMs, durationMs, shuffle, repeat, nextTitle, nextArtist, cover, lyric)
+        minWidthDp >= 230f && minHeightDp >= 150f -> buildMedium(context, prefs, title, artist, playing, positionMs, durationMs, nextTitle, nextArtist, cover, lyric)
+        else -> buildSmall(context, prefs, title, artist, playing, positionMs, durationMs)
       }
 
       // The widget uses the same accent as the app theme.

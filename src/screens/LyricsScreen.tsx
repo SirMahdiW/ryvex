@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUp, Loader2, MicVocal, Music2, Pause, Play, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUp, Loader2, MicVocal, Music2, Pause, Play, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cover } from "../components/ui";
 import { useLyrics } from "../context/LyricsContext";
@@ -178,11 +178,21 @@ function LoadingSkeleton() {
 export default function LyricsScreen() {
   const { currentTrack, isPlaying, toggle } = usePlayer();
   const { navigate } = useNav();
-  const { status, lines, plain, source, synced, error, retry } = useLyrics();
+  const { status, lines, plain, source, synced, error, retry, playLine } = useLyrics();
   const [karaoke, setKaraoke] = useState(false);
+  const [query, setQuery] = useState("");
 
   const total = currentTrack ? trackDuration(currentTrack) : 0;
   const backdrop = currentTrack ? trackCover(currentTrack, "large") : null;
+
+  // Keyword search over the current lyric set: "play this lyric" jumps the
+  // player to the first matching line and starts playback from there.
+  const visibleLines = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return lines;
+    return lines.filter((line) => line.text.toLowerCase().includes(needle));
+  }, [lines, query]);
+  const displayLines = query.trim() ? visibleLines : lines;
 
   const body = useMemo(() => {
     if (!currentTrack) {
@@ -227,9 +237,9 @@ export default function LyricsScreen() {
         />
       );
     }
-    if (synced && lines.length > 0) return <SyncedLyrics lines={lines} />;
+    if (synced && displayLines.length > 0) return <SyncedLyrics lines={displayLines} karaoke={karaoke} />;
     return <PlainLyrics text={plain || lines.map((line) => line.text).join("\n")} />;
-  }, [currentTrack, status, lines, plain, synced, error, retry, karaoke]);
+  }, [currentTrack, status, displayLines, lines, plain, synced, error, retry, karaoke]);
 
   return (
     <div className="relative flex h-full min-h-[70vh] flex-col overflow-hidden">
@@ -280,6 +290,24 @@ export default function LyricsScreen() {
           </div>
         ) : null}
 
+        <div className="px-4 pb-2">
+          <div className="flex items-center gap-2 rounded-full border border-border-subtle bg-ink-2/60 px-3 py-1.5">
+            <Search size={13} className="shrink-0 text-text-muted" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={tr("Search lyric text", "جستجوی متن آهنگ")}
+              className="w-full bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
+              aria-label={tr("Search lyric text", "جستجوی متن آهنگ")}
+            />
+            {query ? (
+              <button type="button" onClick={() => setQuery("")} className="shrink-0 text-[14px] leading-none text-text-muted" aria-label={tr("Clear search", "پاک کردن جستجو")}>
+                ×
+              </button>
+            ) : null}
+          </div>
+        </div>
+
         <div className="mx-4 mb-2 flex items-center justify-between border-t border-border-subtle pt-2">
           <div className="flex items-center gap-2">
             <span className="text-[10px] uppercase tracking-[0.14em] text-text-muted">
@@ -310,6 +338,28 @@ export default function LyricsScreen() {
             {source ? tr(`Source: ${source}`, `منبع: ${source}`) : ""}
           </span>
         </div>
+
+        {query.trim() ? (
+          <div className="mx-4 mb-2 flex max-h-[38vh] flex-col gap-1 overflow-y-auto rounded-[12px] border border-border-subtle bg-ink-2/60 p-2">
+            {visibleLines.length === 0 ? (
+              <p className="px-2 py-3 text-center text-[11.5px] text-text-muted">
+                {tr("No matching lyric lines", "هیچ خط متن مطابقت نداشت")}
+              </p>
+            ) : (
+              visibleLines.map((line, lineIndex) => (
+                <button
+                  key={`${line.time}-${lineIndex}`}
+                  type="button"
+                  onClick={() => playLine(line.time)}
+                  className="flex items-center gap-3 rounded-[8px] px-2 py-2 text-left transition-colors hover:bg-white/[0.05]"
+                >
+                  <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-text-secondary">{line.text || " "}</span>
+                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-text-muted">{formatTime(Math.round(line.time))}</span>
+                </button>
+              ))
+            )}
+          </div>
+        ) : null}
 
         {body}
       </div>

@@ -4,6 +4,7 @@ import { useLyrics } from "../context/LyricsContext";
 import { useUser } from "../context/UserContext";
 import { currentLyricLine } from "../context/LyricsContext";
 import { artistName, trackCover, trackDuration } from "../types";
+import { getAnalyser } from "../lib/audioGraph";
 
 /**
  * Mirrors the WebView player into the Android media session (lock screen,
@@ -214,6 +215,42 @@ export default function MediaSessionSync() {
     return () => {
       audio.removeEventListener("timeupdate", onTime);
     };
+  }, []);
+
+  // Beat detection through the Web Audio analyser drives a soft haptic pulse.
+  // The same signal powers the beat animation path, so feedback stays consistent
+  // between the app UI and any background surface (widget / notification).
+  useEffect(() => {
+    const analyser = getAnalyser();
+    if (!analyser) return;
+    let frame = 0;
+    let previousEnergy = 0;
+    const loop = () => {
+      try {
+        const timeDomain = new Uint8Array(analyser.fftSize);
+        analyser.getByteTimeDomainData(timeDomain);
+        let sum = 0;
+        for (let index = 0; index < timeDomain.length; index += 1) {
+          const value = (timeDomain[index] - 128) / 128;
+          sum += value * value;
+        }
+        const energy = Math.sqrt(sum / timeDomain.length);
+        const beat = energy > 0.005 && energy > previousEnergy * 1.45;
+        previousEnergy = energy;
+        if (beat) {
+          try {
+            navigator.vibrate?.(18);
+          } catch {
+            // Vibration is best-effort.
+          }
+        }
+      } catch {
+        // Analyzer may be detached mid-track; skip this frame.
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   return null;
