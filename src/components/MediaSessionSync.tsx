@@ -113,7 +113,9 @@ export default function MediaSessionSync() {
   const pushRef = useRef(push);
   pushRef.current = push;
 
-  // Android sends transport commands into this global object.
+  // Android sends transport commands into this global object. Every control
+  // fires a short haptic tick so the user gets feedback even when the app is not
+  // on screen (notification / widget / headset buttons all land here).
   useEffect(() => {
     window.__sirwMedia = {
       play: () => {
@@ -122,9 +124,30 @@ export default function MediaSessionSync() {
       pause: () => {
         if (stateRef.current.isPlaying) stateRef.current.toggle();
       },
-      toggle: () => stateRef.current.toggle(),
-      next: () => stateRef.current.next(),
-      prev: () => stateRef.current.prev(),
+      toggle: () => {
+        try {
+          navigator.vibrate?.(12);
+        } catch {
+          // Vibration is best-effort.
+        }
+        stateRef.current.toggle();
+      },
+      next: () => {
+        try {
+          navigator.vibrate?.(8);
+        } catch {
+          // Vibration is best-effort.
+        }
+        stateRef.current.next();
+      },
+      prev: () => {
+        try {
+          navigator.vibrate?.(8);
+        } catch {
+          // Vibration is best-effort.
+        }
+        stateRef.current.prev();
+      },
       seek: (seconds: number) => stateRef.current.seek(seconds),
       setShuffle: () => stateRef.current.toggleShuffle(),
       setRepeat: () => stateRef.current.toggleRepeat(),

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioManager
 import android.os.Build
 import android.webkit.WebView
 import android.support.v4.media.MediaMetadataCompat
@@ -146,9 +147,55 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS)
   }
 
+  private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+  @Volatile
+  private var audioFocus: Int? = null
+
+  @Volatile
+  private var audioFocusListener: AudioManager.OnAudioFocusChangeListener? = null
+
+  /** True when focus was lost while playing; restored after focus returns. */
+  @Volatile
+  private var resumeAfterFocus = false
+
   init {
     active = this
     createChannel()
+    // Android audio focus: pause on loss (transient/permanent) and resume on gain.
+    // The deprecated listener-based API is used because it is available from
+    // minSdk 24 while AudioFocusRequest only landed on API 26.
+    try {
+      val focusListener = object : AudioManager.OnAudioFocusChangeListener {
+        override fun onAudioFocusChange(change: Int) {
+          if (released) return
+          when (change) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+              resumeAfterFocus = playing
+              runJs("pause")
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+              if (released) return
+              if (resumeAfterFocus) {
+                resumeAfterFocus = false
+                runJs("play")
+              }
+            }
+          }
+        }
+      }
+      val focusHandle = audioManager.requestAudioFocus(
+        focusListener,
+        AudioManager.AUDIOFOCUS_GAIN,
+        AudioManager.AUDIOFOCUS_GAIN,
+      )
+      audioFocus = focusHandle
+      audioFocusListener = focusListener
+    } catch (_: Throwable) {
+      // Audio focus is best-effort; playback itself is unaffected.
+    }
   }
 
   /** JS entry point: one JSON payload per track/state change. */
@@ -250,6 +297,13 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     } catch (_: Throwable) {
       // The platform session may already be gone.
     }
+    try {
+      audioFocusListener?.let { audioManager.abandonAudioFocus(it) }
+    } catch (_: Throwable) {
+      // Already abandoned.
+    }
+    audioFocus = null
+    audioFocusListener = null
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
   }
 

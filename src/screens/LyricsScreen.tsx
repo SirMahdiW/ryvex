@@ -9,7 +9,7 @@ import { tr } from "../lib/i18n";
 import { artistName, formatTime, trackCover, trackDuration } from "../types";
 
 /** The active line, isolated so `timeupdate` only re-renders the list. */
-function SyncedLyrics({ lines }: { lines: { time: number; text: string }[] }) {
+function SyncedLyrics({ lines, karaoke = false }: { lines: { time: number; text: string }[]; karaoke?: boolean }) {
   const { currentTime } = usePlayerTime();
   const { seek } = usePlayer();
   const index = activeLineIndex(lines, currentTime);
@@ -18,6 +18,12 @@ function SyncedLyrics({ lines }: { lines: { time: number; text: string }[] }) {
   const manualUntilRef = useRef(0);
   const programmaticRef = useRef(false);
   const [manual, setManual] = useState(false);
+
+  const activeLine = index >= 0 ? lines[index] : null;
+  const nextLine = index >= 0 && index + 1 < lines.length ? lines[index + 1] : null;
+  const lineProgress = activeLine
+    ? Math.min(1, Math.max(0, (currentTime - activeLine.time) / Math.max(0.5, (nextLine?.time ?? activeLine.time + 5) - activeLine.time)))
+    : 0;
 
   const onScroll = useCallback(() => {
     if (programmaticRef.current) return;
@@ -70,13 +76,23 @@ function SyncedLyrics({ lines }: { lines: { time: number; text: string }[] }) {
                 }}
                 className={`rounded-[8px] px-3 py-2.5 text-left transition-colors duration-200 ${
                   active
-                    ? "bg-white/[0.07] text-[17px] font-semibold text-text-primary"
+                    ? karaoke
+                      ? "bg-accent-soft text-accent-hover ring-1 ring-accent/40 scale-[1.015]"
+                      : "bg-white/[0.07] text-[17px] font-semibold text-text-primary"
                     : "text-[15px] text-text-secondary/75 hover:bg-white/[0.03] hover:text-text-secondary"
                 }`}
                 style={{ textAlign: rtl ? "right" : "left" }}
                 aria-current={active ? "true" : undefined}
               >
                 {line.text || " "}
+                {active && karaoke ? (
+                  <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/[0.08]">
+                    <span
+                      className="block h-full rounded-full bg-accent"
+                      style={{ width: `${Math.round(lineProgress * 100)}%` }}
+                    />
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -163,6 +179,7 @@ export default function LyricsScreen() {
   const { currentTrack, isPlaying, toggle } = usePlayer();
   const { navigate } = useNav();
   const { status, lines, plain, source, synced, error, retry } = useLyrics();
+  const [karaoke, setKaraoke] = useState(false);
 
   const total = currentTrack ? trackDuration(currentTrack) : 0;
   const backdrop = currentTrack ? trackCover(currentTrack, "large") : null;
@@ -212,7 +229,7 @@ export default function LyricsScreen() {
     }
     if (synced && lines.length > 0) return <SyncedLyrics lines={lines} />;
     return <PlainLyrics text={plain || lines.map((line) => line.text).join("\n")} />;
-  }, [currentTrack, status, lines, plain, synced, error, retry]);
+  }, [currentTrack, status, lines, plain, synced, error, retry, karaoke]);
 
   return (
     <div className="relative flex h-full min-h-[70vh] flex-col overflow-hidden">
@@ -264,15 +281,31 @@ export default function LyricsScreen() {
         ) : null}
 
         <div className="mx-4 mb-2 flex items-center justify-between border-t border-border-subtle pt-2">
-          <span className="text-[10px] uppercase tracking-[0.14em] text-text-muted">
-            {synced && lines.length > 0
-              ? tr("Synced", "همگام")
-              : status === "plain"
-                ? tr("Plain text", "متن ساده")
-                : status === "loading"
-                  ? tr("Loading", "در حال بارگذاری")
-                  : ""}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-text-muted">
+              {synced && lines.length > 0
+                ? tr("Synced", "همگام")
+                : status === "plain"
+                  ? tr("Plain text", "متن ساده")
+                  : status === "loading"
+                    ? tr("Loading", "در حال بارگذاری")
+                    : ""}
+            </span>
+            {synced && lines.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setKaraoke((value) => !value)}
+                className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-wide transition-colors ${
+                  karaoke
+                    ? "border-accent/50 bg-accent-soft text-accent-hover"
+                    : "border-border-subtle bg-ink-2/60 text-text-secondary hover:text-text-primary"
+                }`}
+                aria-pressed={karaoke}
+              >
+                <MicVocal size={11} className="mr-1 inline" /> {karaoke ? tr("Karaoke on", "کارکور: روشن") : tr("Karaoke", "کارکور")}
+              </button>
+            ) : null}
+          </div>
           <span className="text-[10px] text-text-muted">
             {source ? tr(`Source: ${source}`, `منبع: ${source}`) : ""}
           </span>

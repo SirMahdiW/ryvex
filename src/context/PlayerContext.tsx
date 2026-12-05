@@ -42,6 +42,9 @@ interface PlayerContextValue {
   toggleShuffle: () => void;
   toggleRepeat: () => void;
   clearError: () => void;
+  sleepAtMs: number | null;
+  setSleepAt: (epochMs: number | null) => void;
+  fadeOutAndSleep: () => void;
 }
 
 /**
@@ -145,6 +148,11 @@ export function PlayerProvider({
   const [equalizerActive, setEqualizerActive] = useState(() => !isAudioGraphBlocked());
   const [volume, setVolumeState] = useState(storedVolume);
   const [muted, setMuted] = useState(storedMuted);
+  const [sleepAtMs, setSleepAtMs] = useState<number | null>(null);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   // Restore the last track so the player (and the widget that mirrors it) is
   // never empty after a cold start. Nothing is auto-played: the user or the
@@ -177,6 +185,52 @@ export function PlayerProvider({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [audioRef]);
+
+  /** Fade the master volume out over a few seconds, then stop playback. */
+  const fadeOutAndSleep = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      setIsPlaying(false);
+      setSleepAtMs(null);
+      return;
+    }
+    const steps = 12;
+    const fadeMs = 4000;
+    let step = 0;
+    const tick = () => {
+      step += 1;
+      const next = Math.max(0, (1 - step / steps) * (mutedRef.current ? 0 : volumeRef.current));
+      try {
+        audio.volume = next;
+      } catch {
+        // Audio element may already be torn down.
+      }
+      if (step >= steps) {
+        try {
+          void audio.pause();
+        } catch {
+          // Ignore pause races with a seek.
+        }
+        setIsPlaying(false);
+        setSleepAtMs(null);
+        return;
+      }
+      window.setTimeout(tick, fadeMs / steps);
+    };
+    tick();
+  }, [audioRef]);
+
+  // Sleep timer: fires at the requested epoch and fades out before pausing.
+  useEffect(() => {
+    if (sleepAtMs === null) return;
+    const remaining = sleepAtMs - Date.now();
+    if (remaining <= 0) {
+      fadeOutAndSleep();
+      return;
+    }
+    const timer = window.setTimeout(() => fadeOutAndSleep(), remaining);
+    return () => window.clearTimeout(timer);
+  }, [sleepAtMs, fadeOutAndSleep]);
 
   const start = useCallback(
     async (track: Track) => {
@@ -524,6 +578,9 @@ export function PlayerProvider({
       toggleShuffle,
       toggleRepeat,
       clearError,
+      sleepAtMs,
+      setSleepAt: (epochMs: number | null) => setSleepAtMs(epochMs),
+      fadeOutAndSleep,
     }),
     [
       currentTrack,
@@ -552,6 +609,7 @@ export function PlayerProvider({
       toggleShuffle,
       toggleRepeat,
       clearError,
+      sleepAtMs,
     ],
   );
 

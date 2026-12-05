@@ -102,6 +102,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
     toggleMute,
     toggleShuffle,
     toggleRepeat,
+    sleepAtMs,
+    setSleepAt,
     play,
     clearError,
   } = usePlayer();
@@ -397,6 +399,36 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                 }}
               />
               <span className="w-8 font-mono text-[10.5px] tabular-nums text-text-muted">{Math.round(volume * 100)}%</span>
+            </div>
+
+            <div className="mt-4 rounded-[14px] border border-border-subtle bg-ink-2 p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="kicker">{tr("Sleep timer", "تایمر خواب")}</p>
+                  <p className="mt-1 text-[12px] text-text-secondary">{sleepAtMs ? tr("Sleeping… fade-out on", "در حال خواب؛ فید-آوٹ") : tr("Off", "خاموش")}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {[15, 30, 45, 60].map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      className="rounded-full border border-border-subtle px-2.5 py-1 text-[10.5px] font-medium text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary"
+                      onClick={() => setSleepAt(Date.now() + minutes * 60_000)}
+                    >
+                      {minutes}m
+                    </button>
+                  ))}
+                  {sleepAtMs ? (
+                    <button
+                      type="button"
+                      className="rounded-full border border-danger/40 px-2.5 py-1 text-[10.5px] font-medium text-danger transition-colors hover:bg-danger/10"
+                      onClick={() => setSleepAt(null)}
+                    >
+                      {tr("Stop", "توقف")}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
             </div>
           </div>
 
