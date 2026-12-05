@@ -28,6 +28,17 @@ describe("classifyPlaybackError", () => {
     }
   });
 
+  it("reports an exhausted free-play quota as an account gate", () => {
+    const failure = classifyPlaybackError(
+      new Error("HTTP 403 access login_required free_plays_remaining 0"),
+    );
+    expect(failure.kind).toBe("access");
+    expect(failure.retryable).toBe(false);
+    expect(failure.message).toBe(
+      "This track needs an account on TapSeda. The free listening limit has been reached.",
+    );
+  });
+
   it("treats a missing track as permanent", () => {
     const failure = classifyPlaybackError(new Error("HTTP 404"));
     expect(failure.kind).toBe("access");

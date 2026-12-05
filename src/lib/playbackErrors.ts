@@ -66,15 +66,25 @@ export function classifyPlaybackError(cause: unknown): PlaybackFailure {
       ? Number((cause as { code?: unknown }).code)
       : null;
 
-  // Access gates are permanent for this track: never retry them.
+  // Access gates are permanent for this track: never retry them. A 401/403 can
+  // mean either a missing account or an exhausted free-play quota; both land on
+  // the account-aware copy so the user knows what to do instead of seeing a
+  // generic "track not available" for a quota problem.
   if (status === 401 || status === 403 || status === 410) {
+    const failureText = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+    const accountGated = /(login_required|free_plays|free plays|account|signin|sign in)/i.test(failureText);
     return {
       kind: "access",
       retryable: false,
-      message: tr(
-        "This track is not available for playback right now.",
-        "این آهنگ در حال حاضر قابل پخش نیست.",
-      ),
+      message: accountGated
+        ? tr(
+            "This track needs an account on TapSeda. The free listening limit has been reached.",
+            "این آهنگ به حساب تپسد نیاز دارد. سقف شنیدن رایگان به پایان رسیده است.",
+          )
+        : tr(
+            "This track is not available for playback right now.",
+            "این آهنگ در حال حاضر قابل پخش نیست.",
+          ),
     };
   }
   if (status === 404) {
