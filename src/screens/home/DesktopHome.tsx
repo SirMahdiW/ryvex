@@ -275,7 +275,8 @@ export default function DesktopHome({ data }: { data: AppData }) {
               <button
                 key={mix.id}
                 type="button"
-                className="group flex items-center gap-3 rounded-[10px] border border-border-subtle bg-ink-2 p-3 text-left transition-colors hover:border-border-strong hover:bg-ink-3"
+                className="group flex items-center gap-3 rounded-[10px] border border-border-subtle p-[13px] text-left transition-colors hover:border-border-strong"
+                style={{ background: gradientFor(mix.id) }}
                 onClick={() => playTrack(mix.tracks[0], mix.tracks)}
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[9px] bg-accent/15 text-accent">
