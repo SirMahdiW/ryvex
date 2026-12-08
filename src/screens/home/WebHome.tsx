@@ -147,7 +147,7 @@ export default function WebHome({ data }: { data: AppData }) {
       {madeForYou.length > 0 ? (
         <section className="mt-4 sm:mt-8">
           <SectionHeading
-            hint={tr("Generated from what the catalogue plays most", "بر اساس بیشترین پخش‌های کاتالوگ")}
+            hint={tr("Generated from what you have played", "بر اساس چیزهایی که تونستی")}
             action={
               <button type="button" className="btn btn-ghost" onClick={() => navigate("playlists")}>
                 {tr("Your playlists", "پلی‌لیست‌های تو")} <ArrowRight size={13} />

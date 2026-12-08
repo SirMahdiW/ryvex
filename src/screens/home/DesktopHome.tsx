@@ -261,7 +261,7 @@ export default function DesktopHome({ data }: { data: AppData }) {
       {madeForYou.length > 0 ? (
         <section>
           <SectionHeading
-            hint={tr("Built from what the catalogue plays most", "بر اساس بیشترین پخش‌های کاتالوگ")}
+            hint={tr("Built from your listening", "بر اساس شنیدن تو")}
             action={
               <button type="button" className="btn btn-ghost" onClick={() => navigate("playlists")}>
                 {tr("Your playlists", "پلی‌لیست‌های تو")} <ArrowRight size={13} />
@@ -283,9 +283,8 @@ export default function DesktopHome({ data }: { data: AppData }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-text-primary">{mix.name}</span>
-                  <span className="block truncate text-[10.5px] text-text-muted">
-                    {tr(`${num(mix.tracks.length)} tracks`, `${num(mix.tracks.length)} قطعه`)}
-                  </span>
+                  <span className="block truncate text-[10.5px] text-text-muted">{mix.blurb}</span>
+                  <span className="block truncate text-[10.5px] text-text-muted">{tr(`${num(mix.tracks.length)} tracks`, `${num(mix.tracks.length)} قطعه`)}</span>
                 </span>
                 <span className="play-fab h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100">
                   <Play size={12} fill="currentColor" />
