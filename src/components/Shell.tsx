@@ -34,28 +34,79 @@ function useResetScroll<T extends HTMLElement>() {
 
 function DesktopShell({ data }: { data: AppData }) {
   const mainRef = useResetScroll<HTMLElement>();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => readDesktopPref("sidebar") === "collapsed" || (typeof window !== "undefined" && window.innerWidth < 1180),
+  );
+  const [railOpen, setRailOpen] = useState(() => {
+    const saved = readDesktopPref("rail");
+    if (saved) return saved === "open";
+    return typeof window !== "undefined" ? window.innerWidth >= 1360 : true;
+  });
+
+  // Shrinking the window folds the library away so the canvas stays usable.
+  // Widening never overrides the panel the listener chooses to keep.
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 1180px)");
+    const fold = (event: MediaQueryListEvent | MediaQueryList) => {
+      if (event.matches) setSidebarCollapsed(true);
+    };
+    narrow.addEventListener("change", fold);
+    return () => narrow.removeEventListener("change", fold);
+  }, []);
+
+  const toggleSidebar = () =>
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      writeDesktopPref("sidebar", next ? "collapsed" : "expanded");
+      return next;
+    });
+
+  const toggleRail = () =>
+    setRailOpen((current) => {
+      const next = !current;
+      writeDesktopPref("rail", next ? "open" : "closed");
+      // A wide dock needs room: on narrow windows give it the space the
+      // library panel was using instead of squeezing the content canvas.
+      if (next && typeof window !== "undefined" && window.innerWidth < 1180) {
+        setSidebarCollapsed(true);
+        writeDesktopPref("sidebar", "collapsed");
+      }
+      return next;
+    });
+
   return (
-    <div className="flex h-full flex-col bg-ink-0">
-      <div className="flex min-h-0 flex-1">
-        <DesktopSidebar data={data} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <DesktopTopBar data={data} />
-          <div className="flex min-h-0 flex-1">
-            <main ref={mainRef} className="app-scroll min-w-0 flex-1 overflow-y-auto rounded-lg bg-ink-1 px-6 py-6 xl:px-8">
-              <div className="mx-auto w-full max-w-[1180px]">
-                <ErrorBanner data={data} />
-                <ScreenRouter data={data} />
-              </div>
-            </main>
-            <div className="hidden min-[1320px]:flex">
-              <DesktopRail data={data} />
-            </div>
+    <div className="desk-root">
+      <DesktopTopBar data={data} railOpen={railOpen} onToggleRail={toggleRail} />
+      <div className="desk-body">
+        <DesktopSidebar data={data} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} />
+        <main ref={mainRef} className="desk-main">
+          <div className="desk-main-inner">
+            <ErrorBanner data={data} />
+            <ScreenRouter data={data} />
           </div>
-        </div>
+        </main>
+        {railOpen ? <DesktopRail data={data} onClose={toggleRail} /> : null}
       </div>
       <DesktopPlayer />
     </div>
   );
+}
+
+/** Desktop panel widths survive restarts without touching the app settings. */
+function readDesktopPref(key: string): string | null {
+  try {
+    return window.localStorage.getItem(`sirw-desk-${key}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeDesktopPref(key: string, value: string) {
+  try {
+    window.localStorage.setItem(`sirw-desk-${key}`, value);
+  } catch {
+    // Storage can be unavailable; the session still remembers the choice.
+  }
 }
 
 function WebShell({ data }: { data: AppData }) {

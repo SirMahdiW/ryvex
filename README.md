@@ -8,7 +8,7 @@ A cross-platform music player for [TapSeda](https://tapseda.com) with one React/
 
 Dark-only deep-black interface with **three independently designed presentation layers** that share one design system, one brand and one set of tokens:
 
-- **Windows desktop application** (`?platform=desktop`): dedicated sidebar, command rail, persistent player, multi-column content, keyboard-friendly surfaces.
+- **Windows desktop application** (`?platform=desktop`): command bar, collapsible library panel, container-query content canvas, toggleable now-playing dock and a full transport deck.
 - **GitHub Pages website** (`/`): standalone listening experience with sticky header, editorial landing, fixed bottom player, responsive.
 - **Mobile app** (`?platform=mobile`, or Tauri on a handset): native-feeling shell with safe-area aware header, bottom tabs, compact mini player, full-screen Now Playing layer.
 
@@ -180,7 +180,18 @@ npm install && npm run tauri:dev     # run
 npm run tauri:build                  # build installers/bundles
 ```
 
-Windows: WebView2 is included with Windows 11 and most Windows 10 installs; Tauri also needs the MSVC C++ build tools for Rust. macOS: Xcode command line tools. Linux: `webkit2gtk`, `libayatana-appindicator`, `librsvg` (installation needs `sudo`/admin).
+Windows: WebView2 is included with Windows 11 and most Windows 10 installs; Tauri also needs the MSVC C++ build tools for Rust. macOS: Xcode command line tools; Linux: `webkit2gtk`, `libayatana-appindicator`, `librsvg` (installation needs `sudo`/admin).
+
+The Windows shell is a desktop application rather than a stretched website:
+
+- **Command bar** — breadcrumb, back/forward, catalogue search (`Ctrl K`, or `/` outside inputs), refresh, premium, notifications, dock toggle and the profile avatar.
+- **Library panel** — primary destinations, collection shortcuts with counts, saved playlists and the account footer. It folds to a 72 px icon rail with one click; the rail width and the now-playing dock state persist in `localStorage` under `sirw-desk-*`.
+- **Canvas** — one scrolling surface capped at a 1280 px measure. Its layout is driven by container queries on the canvas itself, so the hero, chart and genre grids reflow when both side panels are open instead of relying on window width.
+- **Now-playing dock** — artwork, transport, stream access, credits and the up-next queue, toggled from the command bar.
+- **Transport deck** — identity, shuffle/transport/repeat, seek bar, lyrics, equalizer, queue, volume and the full-player shortcut.
+- Default window 1380 × 880, minimum 1024 × 680; narrow windows fold the library automatically.
+
+`scripts/capture-window.ps1` launches a built executable, reports its title/size/working set and writes a `PrintWindow` capture (works while another app holds the foreground). `scripts/resize-window-shot.ps1` resizes a running window first, for layout checks.
 
 ## Web
 
@@ -516,7 +527,7 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | target | works now | how I know |
 |--------|-----------|------------|
 | desktop — network layer | yes | `cargo test test_get_stream_url_returns_playable_url`, `playable response: 206 Partial Content content-type=Some("audio/mp4")` |
-| desktop — window (UI) | untested | no display in this environment |
+| desktop — window (UI) | yes | portable v0.3.7 exe opened a 1396×919 "SirW music" window; captured at 1396×919 and again after resizing to 1024×700 |
 | web dev | yes | `1 passed (19.5s)`, `AUDIO_STATE` `readyState:4`, `currentTime > 0` |
 | web prod (with deployed proxy) | yes | `curl http://localhost:8787/api/...` returned `200` + `Access-Control-Allow-Origin` header |
 | web prod (direct, no proxy) | no — CORS | `STILL NO CORS` on the canonical request |
@@ -529,7 +540,7 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | android — on-device playback | untested | MIUI blocks `adb shell input tap` (`INJECT_EVENTS`), so the play button could not be pressed from this shell |
 | ios | untested | not macOS |
 
-Still not verified here: `npm run tauri:build` / production installers, `npm run tauri:dev` in this shell, a real deployed proxy URL (the user deploys), Android playback via the on-screen play button, and iOS builds.
+Still not verified here: a clean install from the MSI/NSIS bundles (the portable build was launched directly), signing in and playing a full track through the transport deck (the free-play quota returned `403 login_required`, `free_plays_remaining: 0`), `npm run tauri:dev` in this shell, a real deployed proxy URL (the user deploys), Android playback via the on-screen play button, and iOS builds.
 
 ### Android release artifact (v0.1.3)
 
