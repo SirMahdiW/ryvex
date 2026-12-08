@@ -527,7 +527,7 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | target | works now | how I know |
 |--------|-----------|------------|
 | desktop — network layer | yes | `cargo test test_get_stream_url_returns_playable_url`, `playable response: 206 Partial Content content-type=Some("audio/mp4")` |
-| desktop — window (UI) | yes | portable v0.3.7 exe opened a 1396×919 "SirW music" window; captured at 1396×919 and again after resizing to 1024×700 |
+| desktop — window (UI) | yes | portable v0.3.8 exe opened a 1396×919 "SirW music" window; captured at 1396×919 and again after resizing to 1024×700 |
 | web dev | yes | `1 passed (19.5s)`, `AUDIO_STATE` `readyState:4`, `currentTime > 0` |
 | web prod (with deployed proxy) | yes | `curl http://localhost:8787/api/...` returned `200` + `Access-Control-Allow-Origin` header |
 | web prod (direct, no proxy) | no — CORS | `STILL NO CORS` on the canonical request |
