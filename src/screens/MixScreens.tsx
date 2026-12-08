@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Clock3, Disc3, Loader2, Pause, Play, Shuffle } from "lucide-react";
 import TrackRow from "../components/TrackRow";
 import { EmptyState, ScreenHeader } from "../components/ui";
 import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
+import { useUser } from "../context/UserContext";
+import { buildTasteMixes } from "../lib/taste";
 import { getRemixers, getRemixTracks } from "../lib/dataClient";
 import { gradientFor } from "../lib/format";
 import type { AppData, Remixer, Track } from "../types";
@@ -46,14 +48,37 @@ export function RemixerAvatar({
 }
 
 /** tapseda.com/mix — the DJ / remixer hub. */
-export function MixersScreen({ mobile = false }: { mobile?: boolean }) {
+export function MixersScreen({ data, mobile = false }: { data?: AppData; mobile?: boolean }) {
   const { navigate } = useNav();
+  const { play, currentTrack, isPlaying, toggle } = usePlayer();
+  const { history, favorites } = useUser();
   const [items, setItems] = useState<Remixer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [count, setCount] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  const yourMixes = useMemo(
+    () =>
+      buildTasteMixes(
+        { history, favorites, catalogue: data?.hotTracks ?? [] },
+        {
+          "right-now": { name: tr("Right now", "همین حالا"), blurb: tr("Fresh from what you have been playing.", "تازه از چیزهایی که تازه پخش می‌کنی.") },
+          "your-mix": { name: tr("Your mix", "میکس تو"), blurb: tr("Picked from what you already love.", "برگزیده از چیزهایی که دوست داری.") },
+          discovery: { name: tr("Discovery", "کشف"), blurb: tr("Tracks you have not heard yet.", "آهنگ‌هایی که هنوز نشنیده‌ای.") },
+          favorites: { name: tr("Favorites", "علاقه‌مندی‌ها"), blurb: tr("Everything you marked as a favorite.", "هر آنچه علاقه‌دارم.") },
+        },
+      ),
+    [history, favorites, data],
+  );
+
+  const openMix = (tracks: Track[]) => {
+    const first = tracks[0];
+    if (!first) return;
+    if (currentTrack && tracks.some((track) => track.id === currentTrack.id)) toggle();
+    else play(first, tracks);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -100,6 +125,42 @@ export function MixersScreen({ mobile = false }: { mobile?: boolean }) {
         title={tr("Mixes & remixes", "میکس و ریمیکس")}
         subtitle={tr("TapSeda DJs and remixers; fresh takes on tracks you love.", "دی‌جی‌ها و ریمیکس‌کننده‌های تپ‌صدا؛ نسخه‌های تازه از آهنگ‌هایی که دوست داری.")}
       />
+
+      {yourMixes.length > 0 ? (
+        <section className="space-y-4">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-muted">{tr("Made for you", "ساخته‌شده برای تو")}</p>
+            <h2 className="mt-1 text-[20px] font-black tracking-[-0.02em] text-text-primary">{tr("Your mixes", "میکس‌های تو")}</h2>
+            <p className="mt-1 text-[12.5px] text-text-secondary">{tr("Personal mixes built from what you played, liked and searched.", "میکس‌هایی که از آهنگ‌هایی که پخش/خوشدید/جستجو کردی ساخته شد.")}</p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {yourMixes.map((mix) => (
+              <button
+                key={mix.id}
+                type="button"
+                className="group flex items-center gap-3 rounded-md border border-border-subtle bg-ink-2 p-3 text-left transition-colors hover:border-border-strong hover:bg-ink-3"
+                onClick={() => openMix(mix.tracks)}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[9px] bg-accent/15 text-accent">
+                  <Disc3 size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold text-text-primary">{mix.name}</span>
+                  <span className="block truncate text-[10.5px] text-text-muted">{mix.blurb}</span>
+                  <span className="block truncate text-[10.5px] text-text-muted">{tr(`${num(mix.tracks.length)} tracks`, `${num(mix.tracks.length)} قطعه`)}</span>
+                </span>
+                <span className="play-fab h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100">
+                  {currentTrack && mix.tracks.some((track) => track.id === currentTrack.id) && isPlaying ? (
+                    <Pause size={12} fill="currentColor" />
+                  ) : (
+                    <Play size={12} fill="currentColor" />
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {loading ? (
         <div className="flex items-center gap-2 py-10 text-[13px] text-text-secondary">

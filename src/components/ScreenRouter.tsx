@@ -47,7 +47,7 @@ export default function ScreenRouter({ data }: { data: AppData }) {
     case "publicPlaylist":
       return <PublicPlaylistScreen data={data} mobile={mobile} />;
     case "mixes":
-      return <MixersScreen mobile={mobile} />;
+      return <MixersScreen data={data} mobile={mobile} />;
     case "mixer":
       return <MixerScreen data={data} mobile={mobile} />;
     case "favorites":
