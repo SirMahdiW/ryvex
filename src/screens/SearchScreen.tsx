@@ -8,8 +8,8 @@ import { useUser } from "../context/UserContext";
 import { searchArtists } from "../lib/dataClient";
 import { useDebounce } from "../lib/useDebounce";
 import type { AppData, Artist } from "../types";
-import { artistName } from "../types";
-import { num, tr } from "../lib/i18n";
+import { artistName, trackTitle } from "../types";
+import { localized, num, tr } from "../lib/i18n";
 
 function suggestions() {
   return [tr("Shadmehr", "شادمهر"), tr("Rap", "رپ"), tr("Remix", "ریمیکس"), tr("Piano", "پیانو"), tr("Sad", "غمگین"), tr("Traditional", "سنتی")];
@@ -189,7 +189,7 @@ export default function SearchScreen({
                   >
                     <ArtistAvatar artist={artist} size="medium" className="mx-auto aspect-square w-full" />
                     <span className="mt-2 block truncate text-[12px] font-semibold">
-                      {artist.farsi_name || artist.name}
+                      {localized(artist.name, artist.farsi_name)}
                     </span>
                     <span className="mt-0.5 block text-[10.5px] text-text-muted">{tr("Artist", "هنرمند")}</span>
                   </button>
@@ -204,7 +204,7 @@ export default function SearchScreen({
               <div className="min-w-0 flex-1">
                 <span className="badge">{tr("Top result", "بهترین نتیجه")}</span>
                 <h3 className="mt-2 truncate text-[22px] font-semibold tracking-[-0.02em]">
-                  {top.farsi_title || top.title}
+                  {trackTitle(top)}
                 </h3>
                 <p className="truncate text-[12.5px] text-text-secondary">{artistName(top)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -307,7 +307,7 @@ export default function SearchScreen({
                   className="glass-soft flex items-center justify-between px-4 py-3 text-right text-[12.5px] font-medium hover:border-border-strong"
                   onClick={() => navigate("category", category.slug)}
                 >
-                  <span className="truncate">{category.name}</span>
+                  <span className="truncate">{localized(category.name, category.farsi_name)}</span>
                   <span className="mr-2 text-[10px] text-text-muted">{fa(category.artist_count)}</span>
                 </button>
               ))}

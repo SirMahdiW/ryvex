@@ -1,6 +1,6 @@
 [package]
 name = "tapseda-player"
-version = "0.3.5"
+version = "0.3.6"
 description = "Cross-platform Persian music player that reads TapSeda's public JSON endpoints."
 authors = ["SirMahdiW"]
 edition = "2021"

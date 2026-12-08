@@ -6,9 +6,9 @@ import SuggestedShelf from "../SuggestedShelf";
 import { Cover } from "../ui";
 import { gradientFor, initials } from "../../lib/format";
 import type { AppData } from "../../types";
-import { artistImage } from "../../types";
+import { artistImage, trackTitle } from "../../types";
 import { useHomeData } from "../../screens/home/useHomeData";
-import { tr } from "../../lib/i18n";
+import { localized, num, tr } from "../../lib/i18n";
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -31,9 +31,9 @@ export default function MobileHome({ data }: { data: AppData }) {
   const offline = downloads.filter((item) => item.status === "done").length;
 
   const quick = [
-    { icon: Heart, label: tr("Favorites", "موردعلاقه‌ها"), value: tr(`${favorites.length} songs`, `${favorites.length.toLocaleString("fa-IR")} آهنگ`), view: "favorites" as const },
-    { icon: CloudDownload, label: tr("Downloads", "دانلودها"), value: tr(`${offline} offline`, `${offline.toLocaleString("fa-IR")} آفلاین`), view: "downloads" as const },
-    { icon: ListMusic, label: tr("Playlists", "پلی‌لیست‌ها"), value: tr(`${data.playlists.length} saved`, `${data.playlists.length.toLocaleString("fa-IR")} ذخیره`), view: "playlists" as const },
+    { icon: Heart, label: tr("Favorites", "موردعلاقه‌ها"), value: tr(`${num(favorites.length)} songs`, `${num(favorites.length)} آهنگ`), view: "favorites" as const },
+    { icon: CloudDownload, label: tr("Downloads", "دانلودها"), value: tr(`${num(offline)} offline`, `${num(offline)} آفلاین`), view: "downloads" as const },
+    { icon: ListMusic, label: tr("Playlists", "پلی‌لیست‌ها"), value: tr(`${num(data.playlists.length)} saved`, `${num(data.playlists.length)} ذخیره`), view: "playlists" as const },
     { icon: Disc3, label: tr("Mixes & remixes", "میکس و ریمیکس"), value: tr("TapSeda DJs", "دی‌جی‌های تپ‌صدا"), view: "mixes" as const },
     { icon: Sparkles, label: tr("Featured playlists", "پلی‌لیست‌های منتخب"), value: tr("Curated", "دست‌چین‌شده"), view: "publicPlaylists" as const },
     { icon: AudioLines, label: tr("Library", "کتابخانه"), value: tr("Everything", "همه‌ی مجموعه"), view: "library" as const },
@@ -57,7 +57,7 @@ export default function MobileHome({ data }: { data: AppData }) {
             <button
               type="button"
               onClick={() => navigate("album", featured.slug)}
-              aria-label={tr(`Open ${featured.title}`, `باز کردن ${featured.title}`)}
+              aria-label={tr(`Open ${trackTitle(featured)}`, `باز کردن ${trackTitle(featured)}`)}
               className="shrink-0"
             >
               <Cover track={featured} size="large" className="h-[92px] w-[92px]" rounded="rounded-[12px]" />
@@ -65,10 +65,10 @@ export default function MobileHome({ data }: { data: AppData }) {
             <div className="min-w-0 flex-1">
               <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-accent-hover">{tr("Featured pick", "پیشنهاد ویژه")}</p>
               <p className="mt-1 truncate text-[15px] font-semibold leading-tight">
-                {featured.farsi_title || featured.title}
+                {trackTitle(featured)}
               </p>
               <p className="mt-0.5 truncate text-[12px] text-text-secondary">
-                {featured.artist.farsi_name || featured.artist.name}
+                {localized(featured.artist.name, featured.artist.farsi_name)}
               </p>
               <button
                 type="button"
@@ -174,9 +174,9 @@ export default function MobileHome({ data }: { data: AppData }) {
               onClick={() => navigate("category", category.slug)}
             >
               <span className="absolute inset-0 bg-black/25" aria-hidden="true" />
-              <span className="relative block truncate text-[13.5px] font-semibold text-white">{category.name}</span>
+              <span className="relative block truncate text-[13.5px] font-semibold text-white">{localized(category.name, category.farsi_name)}</span>
               <span className="relative mt-0.5 block truncate text-[10.5px] text-white/75">
-                {tr(`${category.artist_count.toLocaleString()} artists`, `${category.artist_count.toLocaleString("fa-IR")} هنرمند`)}
+                {tr(`${num(category.artist_count)} artists`, `${num(category.artist_count)} هنرمند`)}
               </span>
             </button>
           ))}
@@ -203,7 +203,7 @@ export default function MobileHome({ data }: { data: AppData }) {
                 >
                   <span className="block h-[84px] w-[84px] overflow-hidden rounded-full ring-1 ring-white/10">
                     {image ? (
-                      <img src={image} alt={artist.name} className="h-full w-full object-cover" loading="lazy" />
+                      <img src={image} alt={localized(artist.name, artist.farsi_name)} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <span
                         className="flex h-full w-full items-center justify-center text-[18px] font-semibold text-white/90"
@@ -214,7 +214,7 @@ export default function MobileHome({ data }: { data: AppData }) {
                     )}
                   </span>
                   <span className="mt-2 block truncate text-[11.5px] font-medium">
-                    {artist.farsi_name || artist.name}
+                    {localized(artist.name, artist.farsi_name)}
                   </span>
                 </button>
               );

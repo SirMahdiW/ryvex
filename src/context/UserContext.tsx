@@ -7,8 +7,8 @@ import { getStreamUrl, isTauriRuntime } from "../lib/dataClient";
 import { deleteOfflineTrack, fetchBlobWithProgress, getOfflineTrack, putOfflineTrack } from "../lib/offline";
 import { portableTrack, readJson, writeJson } from "../lib/storage";
 import { isCompletedListen, MIN_COMMIT_SECONDS } from "../lib/listening";
-import { trackDuration } from "../types";
-import type { Track } from "../types";
+import { trackDuration, trackTitle } from "../types";
+import { tr } from "../lib/i18n";import type { Track } from "../types";
 import type {
   AppNotification,
   DownloadEntry,
@@ -53,24 +53,33 @@ function seedNotifications(): AppNotification[] {
   return [
     {
       id: "welcome",
-      title: "Welcome to SirW music",
-      body: "Your library, favorites and equalizer settings are stored on this device.",
+      title: tr("Welcome to SirW music", "به SirW music خوش آمدی"),
+      body: tr(
+        "Your library, favorites and equalizer settings are stored on this device.",
+        "کتابخانه، موردعلاقه‌ها و تنظیمات اکولایزر روی همین دستگاه ذخیره می‌شوند.",
+      ),
       at: now - 1000 * 60 * 26,
       read: false,
       kind: "tip",
     },
     {
       id: "apollo",
-      title: "Discover more with Apollo Station",
-      body: "Apollo Station is linked from Settings as a discovery companion for this player.",
+      title: tr("Discover more with Apollo Station", "بیشتر با Apollo Station کشف کن"),
+      body: tr(
+        "Apollo Station is linked from Settings as a discovery companion for this player.",
+        "Apollo Station از بخش تنظیمات به‌عنوان همراه کشف موسیقی به این پخش‌کننده وصل شده است.",
+      ),
       at: now - 1000 * 60 * 60 * 6,
       read: false,
       kind: "release",
     },
     {
       id: "quality",
-      title: "Studio-tuned equalizer",
-      body: "Ten bands, six presets and a preamp, driven by the Web Audio API.",
+      title: tr("Studio-tuned equalizer", "اکولایزر تنظیم‌شده در استودیو"),
+      body: tr(
+        "Ten bands, six presets and a preamp, driven by the Web Audio API.",
+        "ده باند، شش پیش‌تنظیم و یک پیش‌تقویت‌کننده، بر پایه‌ی Web Audio API.",
+      ),
       at: now - 1000 * 60 * 60 * 26,
       read: true,
       kind: "tip",
@@ -86,7 +95,7 @@ function loadUser(): UserState {
     downloads: Array.isArray(stored.downloads)
       ? stored.downloads.map((entry) =>
           entry.status === "downloading" || entry.status === "queued"
-            ? { ...entry, status: "error" as const, error: "Interrupted by a restart." }
+            ? { ...entry, status: "error" as const, error: tr("Interrupted by a restart.", "با راه‌اندازی دوباره قطع شد.") }
             : entry,
         )
       : [],
@@ -255,7 +264,7 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
               progress: 0,
               sizeBytes: 0,
               at: Date.now(),
-              error: "Only TapSeda tracks can be saved here.",
+              error: tr("Only TapSeda tracks can be saved here.", "فقط آهنگ‌های تپ‌صدا را می‌توان اینجا ذخیره کرد."),
             },
             ...current.downloads.filter((entry) => entry.track.id !== track.id),
           ],
@@ -284,8 +293,11 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
           notifications: [
             {
               id: `download-${track.id}-${Date.now()}`,
-              title: "Download ready",
-              body: `${track.title} is saved for offline listening.`,
+              title: tr("Download ready", "دانلود آماده است"),
+              body: tr(
+                `${trackTitle(track)} is saved for offline listening.`,
+                `${trackTitle(track)} برای شنیدن آفلاین ذخیره شد.`,
+              ),
               at: Date.now(),
               read: false,
               kind: "download",
@@ -299,7 +311,10 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
           error:
             cause instanceof Error
               ? cause.message
-              : "The download failed. On the web build the audio host must allow CORS; the desktop app downloads natively.",
+              : tr(
+                  "The download failed. On the web build the audio host must allow CORS; the desktop app downloads natively.",
+                  "دانلود انجام نشد. در نسخه‌ی وب، میزبان صدا باید CORS را مجاز کند؛ نسخه‌ی دسکتاپ به‌صورت بومی دانلود می‌کند.",
+                ),
         });
       }
     },

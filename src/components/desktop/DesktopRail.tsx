@@ -2,10 +2,10 @@ import { ArrowUpRight, AudioLines, Play } from "lucide-react";
 import { usePlayer } from "../../context/PlayerContext";
 import { useNav } from "../../context/NavContext";
 import type { AppData } from "../../types";
-import { formatTime } from "../../types";
+import { formatTime, trackTitle } from "../../types";
 import { Cover } from "../ui";
 import { LikeButton, SeekBar, TransportControls } from "../player/Transport";
-import { tr } from "../../lib/i18n";
+import { localized, tr } from "../../lib/i18n";
 
 export default function DesktopRail({ data }: { data: AppData }) {
   const { currentTrack, queue, isPlaying, play, seek } = usePlayer();
@@ -36,21 +36,21 @@ export default function DesktopRail({ data }: { data: AppData }) {
                 size="large"
                 className="jalebi-cover relative aspect-square w-full"
                 rounded="rounded-[18px]"
-                alt={`${currentTrack.title} artwork`}
+                alt={tr(`${trackTitle(currentTrack)} artwork`, `کاور ${trackTitle(currentTrack)}`)}
               />
             </div>
 
             <div className="mt-5 flex items-start gap-1">
               <div className="min-w-0 flex-1">
                 <button type="button" className="block max-w-full truncate text-left text-[16px] font-semibold tracking-[-0.02em]" onClick={() => navigate("album", currentTrack.slug)}>
-                  {currentTrack.title}
+                  {trackTitle(currentTrack)}
                 </button>
                 <button
                   type="button"
                   className="mt-0.5 block max-w-full truncate text-left text-[12px] text-text-secondary transition-colors hover:text-text-primary"
                   onClick={() => navigate("artist", currentTrack.artist.slug)}
                 >
-                  {currentTrack.artist.name}
+                  {localized(currentTrack.artist.name, currentTrack.artist.farsi_name)}
                 </button>
               </div>
               <LikeButton size={15} />
@@ -86,8 +86,8 @@ export default function DesktopRail({ data }: { data: AppData }) {
               >
                 <Cover track={suggestion} size="thumbnail" className="h-11 w-11" rounded="rounded-[8px]" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-medium">{suggestion.title}</span>
-                  <span className="block truncate text-[11px] text-text-muted">{suggestion.artist.name}</span>
+                  <span className="block truncate text-[12.5px] font-medium">{trackTitle(suggestion)}</span>
+                  <span className="block truncate text-[11px] text-text-muted">{localized(suggestion.artist.name, suggestion.artist.farsi_name)}</span>
                 </span>
                 <span className="play-fab h-8 w-8">
                   <Play size={13} fill="currentColor" />
@@ -123,8 +123,8 @@ export default function DesktopRail({ data }: { data: AppData }) {
                   >
                     <Cover track={track} size="thumbnail" className="h-9 w-9" rounded="rounded-[6px]" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11.5px] font-medium text-text-secondary group-hover:text-text-primary">{track.title}</span>
-                      <span className="block truncate text-[10.5px] text-text-muted">{track.artist.name}</span>
+                      <span className="block truncate text-[11.5px] font-medium text-text-secondary group-hover:text-text-primary">{trackTitle(track)}</span>
+                      <span className="block truncate text-[10.5px] text-text-muted">{localized(track.artist.name, track.artist.farsi_name)}</span>
                     </span>
                     <span className="font-mono text-[10px] text-text-muted">{formatTime(track.duration_seconds ?? 0)}</span>
                   </button>
@@ -139,7 +139,7 @@ export default function DesktopRail({ data }: { data: AppData }) {
           <div className="flex flex-wrap gap-1.5">
             {data.categories.slice(0, 6).map((category) => (
               <button key={category.slug} type="button" className="chip h-7 text-[10.5px]" onClick={() => navigate("category", category.slug)}>
-                {category.name}
+                {localized(category.name, category.farsi_name)}
               </button>
             ))}
           </div>

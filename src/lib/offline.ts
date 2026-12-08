@@ -1,4 +1,5 @@
 import type { Track } from "../types";
+import { tr } from "./i18n";
 
 const DB_NAME = "sirw-music";
 const STORE = "offline-tracks";
@@ -34,7 +35,11 @@ function openDb(): Promise<IDBDatabase> {
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed."));
+    request.onerror = () =>
+      reject(
+        request.error ??
+          new Error(tr("IndexedDB request failed.", "درخواست پایگاه‌داده‌ی محلی ناموفق بود.")),
+      );
   });
 }
 
@@ -42,8 +47,16 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 function txDone(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed."));
-    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted."));
+    tx.onerror = () =>
+      reject(
+        tx.error ??
+          new Error(tr("IndexedDB transaction failed.", "تراکنش پایگاه‌داده‌ی محلی ناموفق بود.")),
+      );
+    tx.onabort = () =>
+      reject(
+        tx.error ??
+          new Error(tr("IndexedDB transaction aborted.", "تراکنش پایگاه‌داده‌ی محلی لغو شد.")),
+      );
   });
 }
 

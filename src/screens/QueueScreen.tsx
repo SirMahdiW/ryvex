@@ -6,7 +6,7 @@ import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
 import { relativeTime } from "../lib/format";
-import { formatLongTime } from "../types";
+import { artistName, formatLongTime, trackTitle } from "../types";
 import { num, tr } from "../lib/i18n";
 
 export default function QueueScreen() {
@@ -43,8 +43,8 @@ export default function QueueScreen() {
         title={mode === "queue" ? tr("Queue", "صف پخش") : tr("Listening history", "تاریخچه‌ی گوش دادن")}
         subtitle={
           mode === "queue"
-            ? tr(`${queue.length.toLocaleString()} tracks · ${formatLongTime(total)} queued. Use the arrows to reorder or remove any of them.`, `${queue.length.toLocaleString("fa-IR")} آهنگ · ${formatLongTime(total)} در انتظار. با فلش‌ها جابه‌جا کن یا هرکدام را حذف کن.`)
-            : tr(`${history.length.toLocaleString()} plays logged · ${formatLongTime(historyTotal)} listened. Saved on this device.`, `${num(history.length)} پخش ثبت‌شده · ${formatLongTime(historyTotal)} گوش داده‌شده. روی همین دستگاه ذخیره می‌شود.`)
+            ? tr(`${num(queue.length)} tracks · ${formatLongTime(total)} queued. Use the arrows to reorder or remove any of them.`, `${num(queue.length)} آهنگ · ${formatLongTime(total)} در انتظار. با فلش‌ها جابه‌جا کن یا هرکدام را حذف کن.`)
+            : tr(`${num(history.length)} plays logged · ${formatLongTime(historyTotal)} listened. Saved on this device.`, `${num(history.length)} پخش ثبت‌شده · ${formatLongTime(historyTotal)} گوش داده‌شده. روی همین دستگاه ذخیره می‌شود.`)
         }
         actions={
           <>
@@ -86,10 +86,10 @@ export default function QueueScreen() {
             <div className="glass-panel flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="truncate text-[12.5px] font-semibold">
-                  {currentTrack?.farsi_title || currentTrack?.title || tr("Nothing is playing", "چیزی در حال پخش نیست")}
+                  {currentTrack ? trackTitle(currentTrack) : tr("Nothing is playing", "چیزی در حال پخش نیست")}
                 </p>
                 <p className="truncate text-[11px] text-text-secondary">
-                  {currentTrack ? currentTrack.artist.farsi_name || currentTrack.artist.name : tr("Pick a track", "یک آهنگ انتخاب کن")} ·{" "}
+                  {currentTrack ? artistName(currentTrack) : tr("Pick a track", "یک آهنگ انتخاب کن")} ·{" "}
                   {tr(`${formatLongTime(total)} left`, `${formatLongTime(total)} باقی مانده`)}
                 </p>
               </div>
@@ -126,7 +126,7 @@ export default function QueueScreen() {
                       className="icon-button h-7 w-7"
                       onClick={() => moveInQueue(index, index - 1)}
                       disabled={index === 0}
-                      aria-label={tr(`Move ${track.title} up`, `جابه‌جایی ${track.title} به بالا`)}
+                      aria-label={tr(`Move ${trackTitle(track)} up`, `جابه‌جایی ${trackTitle(track)} به بالا`)}
                     >
                       <ArrowUp size={13} />
                     </button>
@@ -135,7 +135,7 @@ export default function QueueScreen() {
                       className="icon-button h-7 w-7"
                       onClick={() => moveInQueue(index, index + 1)}
                       disabled={index === queue.length - 1}
-                      aria-label={tr(`Move ${track.title} down`, `جابه‌جایی ${track.title} به پایین`)}
+                      aria-label={tr(`Move ${trackTitle(track)} down`, `جابه‌جایی ${trackTitle(track)} به پایین`)}
                     >
                       <ArrowDown size={13} />
                     </button>

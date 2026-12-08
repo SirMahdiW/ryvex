@@ -1,7 +1,7 @@
 import { Pause, Play, SkipForward } from "lucide-react";
 import { useNav } from "../../context/NavContext";
 import { usePlayer, usePlayerTime } from "../../context/PlayerContext";
-import { artistName, formatTime, trackDuration } from "../../types";
+import { artistName, formatTime, trackDuration, trackTitle } from "../../types";
 import { Cover } from "../ui";
 import { tr } from "../../lib/i18n";
 
@@ -39,7 +39,7 @@ export default function MobileMiniPlayer() {
         >
           <Cover track={currentTrack} size="thumbnail" className="h-11 w-11 shrink-0" rounded="rounded-[9px]" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-semibold leading-tight">{currentTrack.title}</span>
+            <span className="block truncate text-[13px] font-semibold leading-tight">{trackTitle(currentTrack)}</span>
             <span className="mt-0.5 block truncate text-[11px] leading-tight text-text-secondary">
               {error ? (
                 <span className="text-danger">{tr("Playback error", "خطای پخش")}</span>

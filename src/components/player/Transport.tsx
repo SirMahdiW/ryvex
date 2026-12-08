@@ -2,10 +2,10 @@ import { Heart, ListMusic, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBa
 import { usePlayer, usePlayerTime } from "../../context/PlayerContext";
 import { useUser } from "../../context/UserContext";
 import { useNav } from "../../context/NavContext";
-import { formatTime } from "../../types";
+import { formatTime, trackTitle } from "../../types";
 import { Cover } from "../ui";
 import JalebiBars from "../JalebiBars";
-import { tr } from "../../lib/i18n";
+import { localized, tr } from "../../lib/i18n";
 
 export function TransportControls({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const { isPlaying, toggle, next, prev, shuffle, repeat, toggleShuffle, toggleRepeat } = usePlayer();
@@ -153,8 +153,8 @@ export function NowPlayingIdentity({ compact = false, onClick }: { compact?: boo
         ) : null}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-medium text-text-primary">{currentTrack.title}</p>
-        <p className="truncate text-[11px] text-text-muted">{currentTrack.artist.name}</p>
+        <p className="truncate text-[12.5px] font-medium text-text-primary">{trackTitle(currentTrack)}</p>
+        <p className="truncate text-[11px] text-text-muted">{localized(currentTrack.artist.name, currentTrack.artist.farsi_name)}</p>
       </div>
     </>
   ) : (

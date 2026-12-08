@@ -6,7 +6,7 @@ import { useNav } from "../context/NavContext";
 import { usePlayer, usePlayerTime } from "../context/PlayerContext";
 import { activeLineIndex, isRtlText } from "../lib/lyrics";
 import { tr } from "../lib/i18n";
-import { artistName, formatTime, trackCover, trackDuration } from "../types";
+import { artistName, formatTime, trackCover, trackDuration, trackTitle } from "../types";
 
 /** The active line, isolated so `timeupdate` only re-renders the list. */
 function SyncedLyrics({ lines, karaoke = false }: { lines: { time: number; text: string }[]; karaoke?: boolean }) {
@@ -261,7 +261,7 @@ export default function LyricsScreen() {
           <div className="flex flex-col items-center">
             <p className="text-[9.5px] uppercase tracking-[0.18em] text-text-muted">{tr("Lyrics", "متن آهنگ")}</p>
             <p className="max-w-[190px] truncate text-[11.5px] font-medium text-text-primary">
-              {currentTrack ? currentTrack.title : tr("Nothing playing", "چیزی در حال پخش نیست")}
+              {currentTrack ? trackTitle(currentTrack) : tr("Nothing playing", "چیزی در حال پخش نیست")}
             </p>
           </div>
           <span className="w-10" aria-hidden="true" />
@@ -271,7 +271,7 @@ export default function LyricsScreen() {
           <div className="flex items-center gap-3 px-4 pb-3 pt-1">
             <Cover track={currentTrack} size="thumbnail" className="h-12 w-12 shrink-0" rounded="rounded-[8px]" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-semibold tracking-[-0.01em]">{currentTrack.title}</p>
+              <p className="truncate text-[14px] font-semibold tracking-[-0.01em]">{trackTitle(currentTrack)}</p>
               <p className="truncate text-[11.5px] text-text-secondary">{artistName(currentTrack)}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">

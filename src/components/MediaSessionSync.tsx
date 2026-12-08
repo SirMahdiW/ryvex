@@ -4,7 +4,7 @@ import { useLyrics, type LyricsValue } from "../context/LyricsContext";
 import { useUser } from "../context/UserContext";
 import { currentLyricLine } from "../context/LyricsContext";
 import type { Track } from "../types";
-import { artistName, albumTitle, trackCover, trackDuration } from "../types";
+import { artistName, albumTitle, trackCover, trackDuration, trackTitle } from "../types";
 import { getAnalyser } from "../lib/audioGraph";
 import type { RepeatMode } from "../lib/playbackQueue";
 /**
@@ -124,7 +124,7 @@ export default function MediaSessionSync() {
 
     bridge.update(
       JSON.stringify({
-        title: track.farsi_title || track.title,
+        title: trackTitle(track),
         artist: artistName(track),
         album: albumTitle(track),
         duration: Math.round(trackDuration(track) * 1000),
@@ -133,7 +133,7 @@ export default function MediaSessionSync() {
         position: Math.round(seconds * 1000),
         shuffle: Boolean(state.shuffle),
         repeat: state.repeat,
-        nextTitle: nextTrack ? nextTrack.farsi_title || nextTrack.title : "",
+        nextTitle: nextTrack ? trackTitle(nextTrack) : "",
         nextArtist: nextTrack ? artistName(nextTrack) : "",
         lyric,
         theme: state.theme,

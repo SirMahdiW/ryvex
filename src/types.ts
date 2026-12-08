@@ -1,5 +1,5 @@
 /** Field names mirror the live TapSeda JSON exactly (snake_case). */
-import { num, tr } from "./lib/i18n";
+import { localized, num, tr } from "./lib/i18n";
 
 export interface Artist {
   id: number;
@@ -318,8 +318,15 @@ export function formatLongTime(seconds: number): string {
   return tr(`${minutes} min`, `${num(minutes)} دقیقه`);
 }
 
+/** Track title in the interface language, falling back to the other one. */
+export function trackTitle(track: Pick<Track, "title" | "farsi_title">): string {
+  return localized(track.title, track.farsi_title);
+}
+
 export function artistName(track: Track): string {
-  const names = [track.artist.name, ...track.secondary_artists.map((artist) => artist.name)];
+  const names = [track.artist, ...track.secondary_artists].map((artist) =>
+    localized(artist.name, artist.farsi_name),
+  );
   return names.filter(Boolean).join(", ");
 }
 
@@ -338,9 +345,13 @@ export function albumKey(track: Track): string {
 }
 
 export function albumTitle(track: Track): string {
-  if (track.release_date_shamsi) return `Released ${track.release_date_shamsi}`;
-  if (track.release_date) return `Released ${track.release_date}`;
-  return "Single collection";
+  if (track.release_date_shamsi) {
+    return tr(`Released ${track.release_date_shamsi}`, `انتشار ${track.release_date_shamsi}`);
+  }
+  if (track.release_date) {
+    return tr(`Released ${track.release_date}`, `انتشار ${track.release_date}`);
+  }
+  return tr("Single collection", "مجموعه تک‌آهنگ");
 }
 
 /**

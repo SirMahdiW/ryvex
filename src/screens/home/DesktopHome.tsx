@@ -7,9 +7,9 @@ import SuggestedShelf from "../../components/SuggestedShelf";
 import { Cover, SectionHeading } from "../../components/ui";
 import { gradientFor, initials } from "../../lib/format";
 import type { AppData } from "../../types";
-import { artistImage } from "../../types";
+import { artistImage, trackTitle } from "../../types";
 import { useHomeData } from "./useHomeData";
-import { num, tr } from "../../lib/i18n";
+import { localized, num, tr } from "../../lib/i18n";
 
 /**
  * Windows desktop Home.
@@ -67,10 +67,10 @@ export default function DesktopHome({ data }: { data: AppData }) {
                     size="medium"
                     className="h-[76px] w-[76px] shrink-0"
                     rounded="rounded-none"
-                    alt={tr(`${track.title} artwork`, `کاور ${track.title}`)}
+                    alt={tr(`${trackTitle(track)} artwork`, `کاور ${trackTitle(track)}`)}
                   />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-bold text-text-primary">
-                    {track.farsi_title || track.title}
+                    {trackTitle(track)}
                   </span>
                   <span
                     className={`play-fab flex h-10 w-10 shrink-0 items-center justify-center shadow-lg transition-all duration-150 ${
@@ -224,9 +224,9 @@ export default function DesktopHome({ data }: { data: AppData }) {
                 {initials(category.name)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-medium text-text-primary">{category.name}</span>
+                <span className="block truncate text-[12.5px] font-medium text-text-primary">{localized(category.name, category.farsi_name)}</span>
                 <span className="block truncate text-[10.5px] text-text-muted">
-                  {tr(`${category.artist_count.toLocaleString()} artists`, `${category.artist_count.toLocaleString("fa-IR")} هنرمند`)}
+                  {tr(`${num(category.artist_count)} artists`, `${num(category.artist_count)} هنرمند`)}
                 </span>
               </span>
               <ArrowRight size={14} className="shrink-0 rotate-180 text-text-muted transition-transform duration-150 group-hover:-translate-x-0.5" />
@@ -258,7 +258,7 @@ export default function DesktopHome({ data }: { data: AppData }) {
                 >
                   <span className="relative h-[84px] w-[84px] overflow-hidden rounded-full ring-1 ring-white/10">
                     {image ? (
-                      <img src={image} alt={artist.name} className="h-full w-full object-cover" loading="lazy" />
+                      <img src={image} alt={localized(artist.name, artist.farsi_name)} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <span
                         className="flex h-full w-full items-center justify-center text-[18px] font-semibold text-white/90"
@@ -270,7 +270,7 @@ export default function DesktopHome({ data }: { data: AppData }) {
                   </span>
                   <span className="w-full">
                     <span className="block truncate text-[12px] font-medium text-text-primary">
-                      {artist.farsi_name || artist.name}
+                      {localized(artist.name, artist.farsi_name)}
                     </span>
                     <span className="block truncate text-[10px] text-text-muted">
                       {artist.is_verified ? tr("Verified artist", "هنرمند تأییدشده") : tr("Artist", "هنرمند")}

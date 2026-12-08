@@ -24,8 +24,8 @@ import { useLyrics } from "../context/LyricsContext";
 import { currentLyricLine } from "../context/LyricsContext";
 import { usePlayer, usePlayerTime } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
-import { artistName, formatLongTime, formatTime, trackCover, trackDuration } from "../types";
-import { tr } from "../lib/i18n";
+import { artistName, formatLongTime, formatTime, trackCover, trackDuration, trackTitle } from "../types";
+import { localized, num, tr } from "../lib/i18n";
 
 /**
  * The seek bar is the only part of this screen that depends on playback
@@ -218,7 +218,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
 
           <div className="mt-6 flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.035em]">{currentTrack.title}</h1>
+              <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.035em]">{trackTitle(currentTrack)}</h1>
               <button
                 type="button"
                 className="mt-1 max-w-full truncate text-left text-[13.5px] text-text-secondary"
@@ -283,8 +283,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                     >
                       <Cover track={track} size="thumbnail" className="h-10 w-10 shrink-0" rounded="rounded-[7px]" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-medium">{track.title}</span>
-                        <span className="block truncate text-[11px] text-text-muted">{track.artist.name}</span>
+                        <span className="block truncate text-[12.5px] font-medium">{trackTitle(track)}</span>
+                        <span className="block truncate text-[11px] text-text-muted">{localized(track.artist.name, track.artist.farsi_name)}</span>
                       </span>
                       <span className="font-mono text-[10px] text-text-muted">{formatTime(trackDuration(track))}</span>
                     </button>
@@ -347,7 +347,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
             />
             <div className="mt-5 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h1 className="truncate text-[24px] font-semibold leading-tight tracking-[-0.035em]">{currentTrack.title}</h1>
+                <h1 className="truncate text-[24px] font-semibold leading-tight tracking-[-0.035em]">{trackTitle(currentTrack)}</h1>
                 <button
                   type="button"
                   className="mt-1 max-w-full truncate text-left text-[13px] text-text-secondary transition-colors hover:text-text-primary"
@@ -455,8 +455,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
                         <span className="w-4 shrink-0 font-mono text-[10px] text-text-muted">{index + 1}</span>
                         <Cover track={track} size="thumbnail" className="h-9 w-9 shrink-0" rounded="rounded-[6px]" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12.5px] font-medium">{track.title}</span>
-                          <span className="block truncate text-[10.5px] text-text-muted">{track.artist.name}</span>
+                          <span className="block truncate text-[12.5px] font-medium">{trackTitle(track)}</span>
+                          <span className="block truncate text-[10.5px] text-text-muted">{localized(track.artist.name, track.artist.farsi_name)}</span>
                         </span>
                         <span className="shrink-0 font-mono text-[10px] text-text-muted">{formatTime(trackDuration(track))}</span>
                       </button>
@@ -472,8 +472,8 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
               <p className="kicker mb-2">{tr("About this track", "درباره‌ی این آهنگ")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
                 {currentTrack.artist.is_verified ? tr("Verified artist on TapSeda. ", "هنرمند تأییدشده در TapSeda. ") : ""}
-                {tr(`${currentTrack.play_count?.toLocaleString() ?? "—"} plays and `, `${currentTrack.play_count?.toLocaleString() ?? "—"} پخش و`)}{" "}
-                {tr(`${currentTrack.like_count?.toLocaleString() ?? "—"} likes in the public catalogue.`, `${currentTrack.like_count?.toLocaleString() ?? "—"} لایک در کاتالوگ عمومی.`)}
+                {tr(`${currentTrack.play_count != null ? num(currentTrack.play_count) : "—"} plays and `, `${currentTrack.play_count != null ? num(currentTrack.play_count) : "—"} پخش و`)}{" "}
+                {tr(`${currentTrack.like_count != null ? num(currentTrack.like_count) : "—"} likes in the public catalogue.`, `${currentTrack.like_count != null ? num(currentTrack.like_count) : "—"} لایک در کاتالوگ عمومی.`)}
                 {currentTrack.release_date_shamsi ? tr(` Released ${currentTrack.release_date_shamsi}.`, ` انتشار ${currentTrack.release_date_shamsi}.`) : ""}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

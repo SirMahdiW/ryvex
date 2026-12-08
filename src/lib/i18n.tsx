@@ -49,6 +49,30 @@ export function pick<T>(english: T, persian: T): T {
   return active === "fa" ? persian : english;
 }
 
+/**
+ * Pick the name in the active language and fall back to the other one when the
+ * catalogue entry has no translation. Keeping the fallback here means English
+ * never renders a Persian title while a track has an English one, and vice
+ * versa, without dropping entries that only exist in one language.
+ */
+export function localized(latin?: string | null, persian?: string | null): string {
+  const primary = active === "fa" ? persian : latin;
+  const fallback = active === "fa" ? latin : persian;
+  return (primary ?? "").trim() || (fallback ?? "").trim();
+}
+
+/**
+ * The same name in the language that is *not* active, for the optional second
+ * line under a title. Returns null when there is nothing extra to show.
+ */
+export function alternateName(latin?: string | null, persian?: string | null): string | null {
+  const primary = active === "fa" ? persian : latin;
+  const other = active === "fa" ? latin : persian;
+  const text = (other ?? "").trim();
+  if (!text || text === (primary ?? "").trim()) return null;
+  return text;
+}
+
 /** Locale-aware numbers: Latin digits in English, Persian digits in Persian. */
 export function num(value: number, options?: Intl.NumberFormatOptions): string {
   return value.toLocaleString(active === "fa" ? "fa-IR" : "en-US", options);

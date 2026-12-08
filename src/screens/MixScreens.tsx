@@ -8,7 +8,7 @@ import { getRemixers, getRemixTracks } from "../lib/dataClient";
 import { gradientFor } from "../lib/format";
 import type { AppData, Remixer, Track } from "../types";
 import { formatLongTime } from "../types";
-import { tr } from "../lib/i18n";
+import { localized, num, tr } from "../lib/i18n";
 
 /** Round portrait for a DJ / remixer, with a gradient fallback. */
 export function RemixerAvatar({
@@ -27,7 +27,7 @@ export function RemixerAvatar({
       <div className={`art-frame overflow-hidden rounded-full ${className}`}>
         <img
           src={source}
-          alt={remixer.farsi_name || remixer.name}
+          alt={localized(remixer.name, remixer.farsi_name)}
           className="h-full w-full object-cover"
           loading="lazy"
           onError={() => setBroken(true)}
@@ -135,11 +135,11 @@ export function MixersScreen({ mobile = false }: { mobile?: boolean }) {
                 />
                 <span className="w-full min-w-0">
                   <span className="flex items-center justify-center gap-1 truncate text-[13px] font-bold text-text-primary">
-                    <span className="truncate">{remixer.farsi_name || remixer.name}</span>
+                    <span className="truncate">{localized(remixer.name, remixer.farsi_name)}</span>
                     {remixer.is_verified ? <BadgeCheck size={13} className="shrink-0 text-accent" /> : null}
                   </span>
                   <span className="mt-1 block truncate text-[11.5px] text-text-secondary">
-                    {tr(`${remixer.track_count.toLocaleString()} tracks`, `${remixer.track_count.toLocaleString("fa-IR")} آهنگ`)}
+                    {tr(`${num(remixer.track_count)} tracks`, `${num(remixer.track_count)} آهنگ`)}
                   </span>
                 </span>
               </button>
@@ -207,7 +207,7 @@ export function MixerScreen({ data, mobile = false }: { data: AppData; mobile?: 
     );
   }
 
-  const title = remixer?.farsi_name || remixer?.name || slug;
+  const title = localized(remixer?.name, remixer?.farsi_name) || slug;
   const activeInMix = currentTrack ? tracks.some((track) => track.id === currentTrack.id) : false;
   const totalSeconds = tracks.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0);
 
@@ -246,7 +246,7 @@ export function MixerScreen({ data, mobile = false }: { data: AppData; mobile?: 
               {remixer?.is_verified ? <BadgeCheck size={22} className="text-accent" /> : null}
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-white/85">
-              <span>{tr(`${tracks.length.toLocaleString()} tracks`, `${tracks.length.toLocaleString("fa-IR")} آهنگ`)}</span>
+              <span>{tr(`${num(tracks.length)} tracks`, `${num(tracks.length)} آهنگ`)}</span>
               {totalSeconds > 0 ? (
                 <>
                   <span aria-hidden="true">•</span>

@@ -5,7 +5,8 @@ import { SectionHeading } from "./ui";
 import { getRelatedTracks } from "../lib/dataClient";
 import { usePlayer } from "../context/PlayerContext";
 import type { Track } from "../types";
-import { tr } from "../lib/i18n";
+import { trackTitle } from "../types";
+import { localized, tr } from "../lib/i18n";
 
 /**
  * "More like this" shelf. Built from the track the listener is playing: same
@@ -53,11 +54,11 @@ export default function SuggestedShelf({
   if (!loading && tracks.length === 0) return null;
 
   const heading =
-    title ?? tr(`Suggested from “${seed.farsi_title || seed.title}”`, `پیشنهاد بر اساس «${seed.farsi_title || seed.title}»`);
+    title ?? tr(`Suggested from “${trackTitle(seed)}”`, `پیشنهاد بر اساس «${trackTitle(seed)}»`);
 
   return (
     <section aria-label={heading}>
-      <SectionHeading hint={tr(`In the mood for ${seed.artist?.farsi_name || seed.artist?.name || "this track"}`, `هم‌حال‌وهوایی ${seed.artist?.farsi_name || seed.artist?.name || "این آهنگ"}`)}>        {heading}
+      <SectionHeading hint={tr(`In the mood for ${localized(seed.artist?.name, seed.artist?.farsi_name) || tr("this track", "این آهنگ")}`, `هم‌حال‌وهوایی ${localized(seed.artist?.name, seed.artist?.farsi_name) || tr("this track", "این آهنگ")}`)}>        {heading}
       </SectionHeading>
 
       {loading ? (

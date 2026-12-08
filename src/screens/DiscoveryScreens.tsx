@@ -21,8 +21,8 @@ import { useUser } from "../context/UserContext";
 import { getArtistTracks, getCategoryArtists, getTrack, DataError } from "../lib/dataClient";
 import { gradientFor, initials } from "../lib/format";
 import type { AppData, Artist, Track } from "../types";
-import { albumTitle, artistImage, formatLongTime } from "../types";
-import { tr } from "../lib/i18n";
+import { albumTitle, artistImage, artistName, formatLongTime, trackTitle } from "../types";
+import { localized, alternateName, num, tr } from "../lib/i18n";
 
 function orders() {
   return [
@@ -39,7 +39,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
   const [term, setTerm] = useState("");
   const visible = term
     ? data.browseTracks.filter((track) =>
-        `${track.title} ${track.artist.name}`.toLowerCase().includes(term.toLowerCase()),
+        `${track.title} ${track.farsi_title ?? ""} ${artistName(track)} ${track.artist.farsi_name ?? ""}`.toLowerCase().includes(term.toLowerCase()),
       )
     : data.browseTracks;
 
@@ -48,7 +48,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
       <ScreenHeader
         eyebrow={tr("Browse", "کاوش")}
         title={tr("Browse the catalogue", "مرور کاتالوگ")}
-        subtitle={tr(`${data.browseCount.toLocaleString()} tracks in the live TapSeda catalogue. Sort, filter by genre and keep exploring.`, `${data.browseCount.toLocaleString()} قطعه در کاتالوگ زندهٔ TapSeda. مرتب کن، بر اساس سبک فیلتر کن و کاوش را ادامه بده.`)}
+        subtitle={tr(`${num(data.browseCount)} tracks in the live TapSeda catalogue. Sort, filter by genre and keep exploring.`, `${num(data.browseCount)} قطعه در کاتالوگ زندهٔ TapSeda. مرتب کن، بر اساس سبک فیلتر کن و کاوش را ادامه بده.`)}
         actions={
           <label className="relative">
             <span className="sr-only">{tr("Sort catalogue", "مرتب‌سازی کاتالوگ")}</span>
@@ -91,7 +91,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
             data-active={data.browseFilter.kind === "category" && data.browseFilter.slug === category.slug}
             onClick={() => navigate("category", category.slug)}
           >
-            {category.name}
+            {localized(category.name, category.farsi_name)}
           </button>
         ))}
       </div>
@@ -156,7 +156,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
                 >
                   <span className="block h-[76px] w-[76px] overflow-hidden rounded-full ring-1 ring-white/10">
                     {image ? (
-                      <img src={image} alt={artist.name} className="h-full w-full object-cover" loading="lazy" />
+                      <img src={image} alt={localized(artist.name, artist.farsi_name)} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <span
                         className="flex h-full w-full items-center justify-center text-[15px] font-semibold text-white"
@@ -166,7 +166,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
                       </span>
                     )}
                   </span>
-                  <span className="mt-2 block truncate text-[11px] text-text-secondary">{artist.name}</span>
+                  <span className="mt-2 block truncate text-[11px] text-text-secondary">{localized(artist.name, artist.farsi_name)}</span>
                 </button>
               );
             })}
@@ -181,7 +181,7 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
   const { navigate } = useNav();
   const [term, setTerm] = useState("");
   const shown = data.categories.filter((category) =>
-    `${category.name} ${category.farsi_name ?? ""}`.toLowerCase().includes(term.toLowerCase()),
+    `${localized(category.name, category.farsi_name)} ${category.farsi_name ?? ""}`.toLowerCase().includes(term.toLowerCase()),
   );
 
   return (
@@ -219,11 +219,11 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
               <span className="relative z-10 flex h-full flex-col justify-between">
                 <Sparkles size={18} className="text-white/70" />
                 <span>
-                  <span className="block truncate text-[16px] font-semibold text-white">{category.name}</span>
-                  {category.farsi_name ? (
-                    <span className="block truncate text-[11px] text-white/70">{category.farsi_name}</span>
+                  <span className="block truncate text-[16px] font-semibold text-white">{localized(category.name, category.farsi_name)}</span>
+                  {alternateName(category.name, category.farsi_name) ? (
+                    <span className="block truncate text-[11px] text-white/70">{alternateName(category.name, category.farsi_name)}</span>
                   ) : null}
-                  <span className="mt-1 block text-[10.5px] text-white/60">{tr(`${category.artist_count} artists`, `${category.artist_count} هنرمند`)}</span>
+                  <span className="mt-1 block text-[10.5px] text-white/60">{tr(`${num(category.artist_count)} artists`, `${num(category.artist_count)} هنرمند`)}</span>
                 </span>
               </span>
             </button>
@@ -290,7 +290,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
             <p className="mt-2 max-w-[520px] text-[12.5px] text-white/70">
               {category?.description || tr("Artists published by TapSeda in this genre.", "هنرمندانی که TapSeda در این سبک منتشر کرده است.")}
             </p>
-            <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{tr(`${count || category?.artist_count} artists`, `${count || category?.artist_count} هنرمند`)}</p>
+            <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{tr(`${num(count ?? category?.artist_count ?? 0)} artists`, `${num(count ?? category?.artist_count ?? 0)} هنرمند`)}</p>
           </div>
           <button type="button" className="btn btn-primary btn-lg self-start" onClick={() => navigate("browse")}>
             <Play size={15} fill="currentColor" /> {tr("Browse catalogue", "مرور کاتالوگ")}
@@ -325,12 +325,12 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
                 style={{ background: gradientFor(artist.slug) }}
               >
                 {artistImage(artist, "medium") ? (
-                  <img src={artistImage(artist, "medium") ?? ""} alt={artist.name} className="h-full w-full object-cover" />
+                  <img src={artistImage(artist, "medium") ?? ""} alt={localized(artist.name, artist.farsi_name)} className="h-full w-full object-cover" />
                 ) : (
                   initials(artist.name)
                 )}
               </span>
-              <span className="max-w-full truncate text-[12px] font-medium">{artist.name}</span>
+              <span className="max-w-full truncate text-[12px] font-medium">{localized(artist.name, artist.farsi_name)}</span>
             </button>
           ))}
         </div>
@@ -411,7 +411,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
         <div className="relative z-10 flex flex-col gap-6 p-6 sm:flex-row sm:items-end sm:p-8">
           <span className="h-[144px] w-[144px] shrink-0 overflow-hidden rounded-full border border-white/15 shadow-2xl">
             {image ? (
-              <img src={image} alt={artist?.name ?? slug} className="h-full w-full object-cover" />
+              <img src={image} alt={localized(artist?.name, artist?.farsi_name) || slug} className="h-full w-full object-cover" />
             ) : (
               <span className="flex h-full w-full items-center justify-center bg-black/30 text-[36px] font-semibold text-white">
                 {initials(artist?.name ?? slug)}
@@ -421,12 +421,14 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-2">{tr("Artist", "هنرمند")}</p>
             <h1 className="flex flex-wrap items-center gap-2 text-[34px] font-semibold leading-tight tracking-[-0.04em] sm:text-[42px]">
-              {artist?.name ?? slug}
+              {localized(artist?.name, artist?.farsi_name) || slug}
               {artist?.is_verified ? <BadgeCheck size={22} className="text-accent-hover" aria-label={tr("Verified artist", "هنرمند تأییدشده")} /> : null}
             </h1>
-            {artist?.farsi_name ? <p className="text-[13px] text-text-secondary">{artist.farsi_name}</p> : null}
+            {alternateName(artist?.name, artist?.farsi_name) ? (
+              <p className="text-[13px] text-text-secondary">{alternateName(artist?.name, artist?.farsi_name)}</p>
+            ) : null}
             <p className="mt-2 text-[12px] text-text-secondary">
-              {tr(`${count || tracks.length} tracks · ${totalPlays.toLocaleString()} plays · ${albums.length} releases`, `${count || tracks.length} قطعه · ${totalPlays.toLocaleString()} پخش · ${albums.length} اثر`)}
+              {tr(`${num(count || tracks.length)} tracks · ${num(totalPlays)} plays · ${num(albums.length)} releases`, `${num(count || tracks.length)} قطعه · ${num(totalPlays)} پخش · ${num(albums.length)} اثر`)}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -511,7 +513,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                       <Cover track={track} size="thumbnail" className="h-11 w-11 shrink-0" rounded="rounded-lg" />
                       <span className="min-w-0">
                         <span className="block truncate text-[12px] font-medium">{title}</span>
-                        <span className="block text-[10.5px] text-text-muted">{tr(`${track.play_count.toLocaleString()} plays`, `${track.play_count.toLocaleString()} پخش`)}</span>
+                        <span className="block text-[10.5px] text-text-muted">{tr(`${num(track.play_count)} plays`, `${num(track.play_count)} پخش`)}</span>
                       </span>
                     </button>
                   ))}
@@ -522,7 +524,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
             <div className="glass-panel p-5">
               <p className="eyebrow mb-2">{tr("About", "درباره")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
-                {tr(`${artist?.name ?? slug} publishes on TapSeda. Play counts and releases below come from the public JSON catalogue, not a separate biography API.`, `${artist?.name ?? slug} در TapSeda منتشر می‌کند. آمار پخش و آثار زیر از کاتالوگ عمومی JSON می‌آید، نه از یک API جداگانهٔ زندگی‌نامه.`)}
+                {tr(`${localized(artist?.name, artist?.farsi_name) || slug} publishes on TapSeda. Play counts and releases below come from the public JSON catalogue, not a separate biography API.`, `${localized(artist?.name, artist?.farsi_name) || slug} در TapSeda منتشر می‌کند. آمار پخش و آثار زیر از کاتالوگ عمومی JSON می‌آید، نه از یک API جداگانهٔ زندگی‌نامه.`)}
               </p>
               <p className="mt-3 text-[11px] text-text-muted">{tr("Verified:", "تأییدشده:")} {artist?.is_verified ? tr("Yes", "بله") : tr("No", "خیر")}</p>
             </div>
@@ -536,7 +538,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
                     .slice(0, 6)
                     .map((item) => (
                       <button key={item.slug} type="button" className="chip" onClick={() => navigate("artist", item.slug)}>
-                        {item.name}
+                        {localized(item.name, item.farsi_name)}
                       </button>
                     ))}
                 </div>
@@ -623,23 +625,23 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
   return (
     <div className="screen-enter space-y-7">
       <button type="button" className="btn" onClick={() => navigate("artist", track.artist.slug)}>
-        <ArrowLeft size={14} /> {track.artist.name}
+        <ArrowLeft size={14} /> {artistName(track)}
       </button>
 
       <div className="glass-panel flex flex-col gap-6 p-6 sm:flex-row sm:items-end">
         <Cover track={track} size="large" className="h-[176px] w-[176px] shrink-0" rounded="rounded-2xl" />
         <div className="min-w-0">
           <p className="eyebrow mb-2">{tr("Release", "اثر")} · {albumTitle(track)}</p>
-          <h1 className="truncate text-[30px] font-semibold tracking-[-0.04em] sm:text-[38px]">{track.title}</h1>
+          <h1 className="truncate text-[30px] font-semibold tracking-[-0.04em] sm:text-[38px]">{trackTitle(track)}</h1>
           <button
             type="button"
             className="mt-1 text-[13px] text-text-secondary hover:text-accent-hover hover:underline"
             onClick={() => navigate("artist", track.artist.slug)}
           >
-            {track.artist.name}
+            {artistName(track)}
           </button>
           <p className="mt-2 text-[11.5px] text-text-muted">
-            {tr(`${tracks.length} tracks · ${formatLongTime(total)} · ${track.play_count.toLocaleString()} plays`, `${tracks.length} قطعه · ${formatLongTime(total)} · ${track.play_count.toLocaleString()} پخش`)}
+            {tr(`${num(tracks.length)} tracks · ${formatLongTime(total)} · ${num(track.play_count)} plays`, `${num(tracks.length)} قطعه · ${formatLongTime(total)} · ${num(track.play_count)} پخش`)}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary" onClick={() => play(tracks[0], tracks)}>

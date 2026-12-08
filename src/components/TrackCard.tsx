@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Heart, Music2, Pause, Play } from "lucide-react";
 import { useUser } from "../context/UserContext";
-import { artistName, formatTime, trackCover, trackDuration } from "../types";
+import { artistName, formatTime, trackCover, trackDuration, trackTitle } from "../types";
 import type { Track } from "../types";
 import { tr } from "../lib/i18n";
 
@@ -26,11 +26,11 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
   return (
     <div className="card group min-w-0" data-active={active}>
       <div className="art-frame relative aspect-square w-full">
-        <button type="button" onClick={onPlay} className="absolute inset-0 z-10" aria-label={tr(`Play ${track.title}`, `پخش ${track.title}`)} />
+        <button type="button" onClick={onPlay} className="absolute inset-0 z-10" aria-label={tr(`Play ${trackTitle(track)}`, `پخش ${trackTitle(track)}`)} />
         {cover && !broken ? (
           <img
             src={cover}
-            alt={`${track.title} cover`}
+            alt={tr(`${trackTitle(track)} cover`, `کاور ${trackTitle(track)}`)}
             className="h-full w-full object-cover transition-transform duration-[420ms] ease-out group-hover:scale-[1.035]"
             loading="lazy"
             onError={() => setBroken(true)}
@@ -47,7 +47,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
             event.stopPropagation();
             onPlay();
           }}
-          aria-label={active && playing ? tr(`Pause ${track.title}`, `توقف ${track.title}`) : tr(`Play ${track.title}`, `پخش ${track.title}`)}
+          aria-label={active && playing ? tr(`Pause ${trackTitle(track)}`, `توقف ${trackTitle(track)}`) : tr(`Play ${trackTitle(track)}`, `پخش ${trackTitle(track)}`)}
           className={`play-fab absolute bottom-2.5 right-2.5 z-20 flex items-center justify-center rounded-full transition-all duration-200 ease-out ${
             compact ? "h-9 w-9" : "h-10 w-10"
           } ${active ? "opacity-100" : "translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}
@@ -66,7 +66,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
             toggleFavorite(track);
           }}
           className={`absolute left-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm track-card-favorite transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
-          aria-label={liked ? tr(`Remove ${track.title} from favorites`, `حذف ${track.title} از موردعلاقه‌ها`) : tr(`Add ${track.title} to favorites`, `افزودن ${track.title} به موردعلاقه‌ها`)}
+          aria-label={liked ? tr(`Remove ${trackTitle(track)} from favorites`, `حذف ${trackTitle(track)} از موردعلاقه‌ها`) : tr(`Add ${trackTitle(track)} to favorites`, `افزودن ${trackTitle(track)} به موردعلاقه‌ها`)}
         >
           <Heart size={13} fill={liked ? "currentColor" : "none"} className={liked ? "text-accent" : ""} />
         </button>
@@ -81,7 +81,7 @@ export default function TrackCard({ track, active, playing = false, onPlay, comp
       <div className="mt-3 min-w-0">
         <p className={`flex items-center gap-1.5 truncate font-bold text-text-primary ${compact ? "text-[13px]" : "text-[14.5px]"}`}>
           {liked ? <Heart size={11} className="shrink-0 text-accent" fill="currentColor" aria-label={tr("In favorites", "در موردعلاقه‌ها")} /> : null}
-          <span className="truncate">{track.title}</span>
+          <span className="truncate">{trackTitle(track)}</span>
         </p>
         <div className="mt-1 flex items-baseline gap-1.5">
           <p className="min-w-0 flex-1 truncate text-[12px] text-text-secondary">{artistName(track)}</p>

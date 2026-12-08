@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { Disc3, Music2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Artist, Track } from "../types";
-import { artistImage, trackCover } from "../types";
+import { artistImage, trackCover, trackTitle } from "../types";
 import { gradientFor } from "../lib/format";
+import { tr } from "../lib/i18n";
+import { localized } from "../lib/i18n";
 import { usePlatform } from "../platform";
 
 export function Cover({
@@ -27,7 +29,7 @@ export function Cover({
       {source && !broken ? (
         <img
           src={source}
-          alt={alt ?? `${track.title} cover`}
+          alt={alt ?? tr(`${trackTitle(track)} cover`, `کاور ${trackTitle(track)}`)}
           className="h-full w-full object-cover"
           loading="lazy"
           decoding="async"
@@ -59,7 +61,7 @@ export function ArtistAvatar({
   return (
     <div className={`art-frame rounded-full ${className}`}>
       {source && !broken ? (
-        <img src={source} alt={artist.name} className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(true)} />
+        <img src={source} alt={localized(artist.name, artist.farsi_name)} className="h-full w-full object-cover" loading="lazy" onError={() => setBroken(true)} />
       ) : (
         <div
           className="flex h-full w-full items-center justify-center"

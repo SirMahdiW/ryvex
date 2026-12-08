@@ -1,4 +1,5 @@
-﻿import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
+import { tr } from "./i18n";
 import type {
   Artist,
   Category,
@@ -24,8 +25,10 @@ export class DataError extends Error {
   }
 }
 
-const CORS_MESSAGE =
-  "Web data needs the proxy. Deploy server/ and set VITE_API_BASE, or run `npm run proxy:dev` + `npm run dev` locally.";
+const CORS_MESSAGE = tr(
+  "Web data needs the proxy. Deploy server/ and set VITE_API_BASE, or run `npm run proxy:dev` + `npm run dev` locally.",
+  "داده‌های وب به پروکسی نیاز دارند. پوشه‌ی server/ را منتشر کن و VITE_API_BASE را تنظیم کن، یا محلی `npm run proxy:dev` و `npm run dev` را اجرا کن.",
+);
 const TAPSEDA_WEB_BASE = "https://tapseda.com";
 
 const unknownArtist: Artist = {
@@ -137,7 +140,7 @@ async function invokeTauri<T>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new DataError("network", "The request timed out."));
+      reject(new DataError("network", tr("The request timed out.", "مهلت درخواست تمام شد.")));
     }, timeoutMs);
   });
   try {
@@ -171,15 +174,18 @@ async function webFetch<T>(path: string, base = apiBase()): Promise<T> {
       if (response.status === 502 || response.status === 503 || response.status === 403) {
         throw new DataError(
           "status",
-          "The proxy could not reach the upstream service (403/429/503). Check its headers and CF_CLEARANCE.",
+          tr(
+            "The proxy could not reach the upstream service (403/429/503). Check its headers and CF_CLEARANCE.",
+            "پروکسی نتوانست به سرویس بالادستی وصل شود (403/429/503). هدرها و CF_CLEARANCE را بررسی کن.",
+          ),
         );
       }
-      throw new DataError("status", `Request failed (${response.status}).`);
+      throw new DataError("status", tr(`Request failed (${response.status}).`, `درخواست ناموفق بود (${response.status}).`));
     }
     try {
       return (await response.json()) as T;
     } catch {
-      throw new DataError("parse", "The API returned a response that could not be parsed.");
+      throw new DataError("parse", tr("The API returned a response that could not be parsed.", "پاسخ سرویس قابل خواندن نبود."));
     }
   })();
 
@@ -451,7 +457,7 @@ export async function importPlaylist(
   limit?: number | null,
 ): Promise<PlaylistImport> {
   const requestUrl = url.trim();
-  if (!requestUrl) throw new Error("A playlist URL is required.");
+  if (!requestUrl) throw new Error(tr("A playlist URL is required.", "لینک پلی‌لیست لازم است."));
   if (isTauriRuntime()) {
     const command = provider === "soundcloud" ? "import_soundcloud_playlist" : "import_spotify_playlist";
     return await invokeTauri<PlaylistImport>(command, { url: requestUrl, limit: limit ?? null });
@@ -474,12 +480,12 @@ async function webJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new DataError("cors", CORS_MESSAGE);
   }
   if (!response.ok) {
-    throw new DataError("status", `Request failed (${response.status}).`);
+    throw new DataError("status", tr(`Request failed (${response.status}).`, `درخواست ناموفق بود (${response.status}).`));
   }
   try {
     return (await response.json()) as T;
   } catch {
-    throw new DataError("parse", "The API returned a response that could not be parsed.");
+    throw new DataError("parse", tr("The API returned a response that could not be parsed.", "پاسخ سرویس قابل خواندن نبود."));
   }
 }
 
@@ -494,7 +500,7 @@ export async function startImportJob(
   track?: number | null,
 ): Promise<ImportJob> {
   const trimmed = url.trim();
-  if (!trimmed) throw new Error("A playlist URL is required.");
+  if (!trimmed) throw new Error(tr("A playlist URL is required.", "لینک پلی‌لیست لازم است."));
   if (isTauriRuntime()) {
     const id = await invokeTauri<string>("start_import_job", {
       url: trimmed,
@@ -538,7 +544,7 @@ export async function awaitImportJob(
       if (job.status === "done" || job.status === "failed") return job;
     }
     if (Date.now() - startedAt > timeoutMs) {
-      throw new DataError("network", "The playlist import is taking too long. Try again.");
+      throw new DataError("network", tr("The playlist import is taking too long. Try again.", "وارد کردن پلی‌لیست بیش از حد طول کشید. دوباره تلاش کن."));
     }
     await delay(700);
   }
@@ -596,9 +602,9 @@ export async function watchImportJob(
       signal: controller.signal,
       mode: "cors",
     });
-    if (!response.ok) throw new DataError("status", `Request failed (${response.status}).`);
+    if (!response.ok) throw new DataError("status", tr(`Request failed (${response.status}).`, `درخواست ناموفق بود (${response.status}).`));
     const reader = response.body?.getReader();
-    if (!reader) throw new DataError("parse", "The import stream could not be read.");
+    if (!reader) throw new DataError("parse", tr("The import stream could not be read.", "جریان داده‌ی وارد کردن خوانده نشد."));
     const decoder = new TextDecoder();
     let buffer = "";
     for (;;) {

@@ -8,7 +8,7 @@ import { getPublicPlaylist, getPublicPlaylists } from "../lib/dataClient";
 import { gradientFor } from "../lib/format";
 import type { AppData, PublicPlaylist, Track } from "../types";
 import { formatLongTime } from "../types";
-import { tr } from "../lib/i18n";
+import { localized, num, tr } from "../lib/i18n";
 
 /** Square artwork for a curated playlist, with a gradient fallback. */
 export function PublicPlaylistArt({
@@ -27,7 +27,7 @@ export function PublicPlaylistArt({
       <div className={`art-frame overflow-hidden ${rounded} ${className}`}>
         <img
           src={source}
-          alt={playlist.farsi_name || playlist.name}
+          alt={localized(playlist.name, playlist.farsi_name)}
           className="h-full w-full object-cover"
           loading="lazy"
           onError={() => setBroken(true)}
@@ -46,7 +46,7 @@ export function PublicPlaylistArt({
 }
 
 function songCount(count: number): string {
-  return tr(`${count.toLocaleString()} tracks`, `${count.toLocaleString("fa-IR")} آهنگ`);
+  return tr(`${num(count)} tracks`, `${num(count)} آهنگ`);
 }
 
 /** tapseda.com/playlist — the curated, editor-made collections. */
@@ -114,7 +114,7 @@ export function PublicPlaylistsScreen({ mobile = false }: { mobile?: boolean }) 
                   type="button"
                   className="block w-full overflow-hidden rounded-[4px] text-left shadow-[0_8px_24px_rgba(0,0,0,.5)]"
                   onClick={() => navigate("publicPlaylist", playlist.slug)}
-                  aria-label={tr(`Open ${playlist.farsi_name || playlist.name}`, `باز کردن ${playlist.farsi_name || playlist.name}`)}
+                  aria-label={tr(`Open ${localized(playlist.name, playlist.farsi_name)}`, `باز کردن ${localized(playlist.name, playlist.farsi_name)}`)}
                 >
                   <PublicPlaylistArt
                     playlist={playlist}
@@ -126,7 +126,7 @@ export function PublicPlaylistsScreen({ mobile = false }: { mobile?: boolean }) 
                   type="button"
                   className="play-fab absolute bottom-2 right-2 flex h-12 w-12 translate-y-2 items-center justify-center opacity-0 transition-all duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"
                   onClick={() => navigate("publicPlaylist", playlist.slug)}
-                  aria-label={tr(`Open ${playlist.farsi_name || playlist.name}`, `باز کردن ${playlist.farsi_name || playlist.name}`)}
+                  aria-label={tr(`Open ${localized(playlist.name, playlist.farsi_name)}`, `باز کردن ${localized(playlist.name, playlist.farsi_name)}`)}
                 >
                   <Play size={18} fill="currentColor" className="translate-x-[1px]" />
                 </button>
@@ -137,7 +137,7 @@ export function PublicPlaylistsScreen({ mobile = false }: { mobile?: boolean }) 
                   className="block max-w-full truncate text-right text-[15px] font-bold text-text-primary hover:underline"
                   onClick={() => navigate("publicPlaylist", playlist.slug)}
                 >
-                  {playlist.farsi_name || playlist.name}
+                  {localized(playlist.name, playlist.farsi_name)}
                 </button>
                 <p className="mt-1 truncate text-[12.5px] text-text-secondary">
                   {mobile ? songCount(playlist.items_count) : (playlist.description || songCount(playlist.items_count))}
@@ -238,7 +238,7 @@ export function PublicPlaylistScreen({ data, mobile = false }: { data: AppData; 
 
   const activeInPlaylist = currentTrack ? tracks.some((track) => track.id === currentTrack.id) : false;
   const totalSeconds = tracks.reduce((sum, track) => sum + (track.duration_seconds ?? 0), 0);
-  const title = playlist.farsi_name || playlist.name;
+  const title = localized(playlist.name, playlist.farsi_name);
 
   return (
     <div className="screen-enter">

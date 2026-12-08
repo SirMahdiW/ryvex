@@ -192,7 +192,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
       if (track) data.addImportedTrack(track);
       setRetried((current) => ({
         ...current,
-        [row.key]: { pending: false, track, error: track ? null : "Still no confident match." },
+        [row.key]: { pending: false, track, error: track ? null : tr("Still no confident match.", "هنوز هم‌مطابقت مطمئنی پیدا نشد.") },
       }));
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;

@@ -18,9 +18,9 @@ import { usePlayer } from "../context/PlayerContext";
 import { useNav } from "../context/NavContext";
 import { useUser } from "../context/UserContext";
 import { getTrack } from "../lib/dataClient";
-import { artistName, formatTime, trackCover, trackDuration } from "../types";
+import { artistName, formatTime, trackCover, trackDuration, trackTitle } from "../types";
 import type { Track } from "../types";
-import { tr } from "../lib/i18n";
+import { alternateName, num, tr } from "../lib/i18n";
 
 interface TrackRowProps {
   track: Track;
@@ -136,7 +136,7 @@ export default function TrackRow({
           type="button"
           className={`icon-button ${mobile ? "mobile-touch" : ""}`}
           onClick={active ? toggle : onPlay}
-          aria-label={active && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+          aria-label={active && isPlaying ? tr(`Pause ${trackTitle(track)}`, `توقف ${trackTitle(track)}`) : tr(`Play ${trackTitle(track)}`, `پخش ${trackTitle(track)}`)}
         >
           {active && isPlaying ? (
             <Pause size={14} fill="currentColor" className="text-accent-hover" />
@@ -159,7 +159,7 @@ export default function TrackRow({
         </div>
 
         <div className="min-w-0">
-          <p className={`truncate text-[14px] font-normal ${active ? "text-accent" : "text-text-primary"}`}>{track.title}</p>
+          <p className={`truncate text-[14px] font-normal ${active ? "text-accent" : "text-text-primary"}`}>{trackTitle(track)}</p>
           <button
             type="button"
             className="max-w-full truncate text-left text-[12px] text-text-secondary hover:text-text-primary hover:underline"
@@ -172,7 +172,7 @@ export default function TrackRow({
         {table ? (
           <>
             <p className="hidden truncate text-[12.5px] text-text-secondary lg:block">
-              {track.tags[0]?.name ?? "Single"}
+              {track.tags[0]?.name ?? tr("Single", "تک‌آهنگ")}
             </p>
             <p className="hidden truncate text-[12.5px] tabular-nums text-text-secondary xl:block">
               {(track.release_date_shamsi ?? track.release_date ?? "—").slice(0, 10)}
@@ -189,7 +189,7 @@ export default function TrackRow({
             className={`icon-button ${mobile ? "mobile-touch" : ""} ${table && !liked ? "opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : ""}`}
             data-active={liked}
             onClick={() => toggleFavorite(track)}
-            aria-label={liked ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
+            aria-label={liked ? tr(`Remove ${trackTitle(track)} from favorites`, `حذف ${trackTitle(track)} از موردعلاقه‌ها`) : tr(`Add ${trackTitle(track)} to favorites`, `افزودن ${trackTitle(track)} به موردعلاقه‌ها`)}
           >
             <Heart size={16} fill={liked ? "currentColor" : "none"} />
           </button>
@@ -199,7 +199,7 @@ export default function TrackRow({
               ref={menuButtonRef}
               className={`icon-button ${mobile ? "mobile-touch" : ""}`}
               onClick={toggleMenu}
-              aria-label={tr(`More options for ${track.title}`, `گزینه‌های بیشتر برای ${track.title}`)}
+              aria-label={tr(`More options for ${trackTitle(track)}`, `گزینه‌های بیشتر برای ${trackTitle(track)}`)}
               aria-expanded={menuOpen}
             >
               <MoreHorizontal size={16} />
@@ -286,7 +286,7 @@ export default function TrackRow({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-[18px] font-semibold">{track.title}</h3>
+                <h3 className="text-[18px] font-semibold">{trackTitle(track)}</h3>
                 <p className="text-[12px] text-text-secondary">{artistName(track)}</p>
               </div>
               <button type="button" className="icon-button" onClick={closeDetails} aria-label={tr("Close details", "بستن جزئیات")}>
@@ -297,16 +297,16 @@ export default function TrackRow({
             {detailsError ? <p className="mt-5 text-[13px] text-danger">{detailsError}</p> : null}
             {details ? (
               <dl className="mt-5 grid grid-cols-2 gap-3 text-[12px]">
-                <dt className="text-text-muted">{tr("Persian title", "عنوان فارسی")}</dt>
-                <dd>{details.farsi_title ?? "—"}</dd>
+                <dt className="text-text-muted">{tr("Also known as", "همچنین با نام")}</dt>
+                <dd>{alternateName(details.title, details.farsi_title) ?? "—"}</dd>
                 <dt className="text-text-muted">{tr("Duration", "مدت")}</dt>
                 <dd className="font-mono">{formatTime(trackDuration(details))}</dd>
                 <dt className="text-text-muted">{tr("Release", "انتشار")}</dt>
                 <dd>{details.release_date_shamsi ?? details.release_date ?? "—"}</dd>
                 <dt className="text-text-muted">{tr("Plays", "پخش‌ها")}</dt>
-                <dd className="font-mono">{details.play_count.toLocaleString()}</dd>
+                <dd className="font-mono">{num(details.play_count)}</dd>
                 <dt className="text-text-muted">{tr("Likes", "لایک‌ها")}</dt>
-                <dd className="font-mono">{details.like_count.toLocaleString()}</dd>
+                <dd className="font-mono">{num(details.like_count)}</dd>
                 <dt className="text-text-muted">{tr("Source", "منبع")}</dt>
                 <dd>{details.source}</dd>
                 {details.external_url ? (

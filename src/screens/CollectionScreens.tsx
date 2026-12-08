@@ -7,7 +7,8 @@ import { useNav } from "../context/NavContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useUser } from "../context/UserContext";
 import { formatBytes } from "../lib/format";
-import { tr } from "../lib/i18n";
+import { localized, tr } from "../lib/i18n";
+import { trackTitle } from "../types";
 
 export function FavoritesScreen({ mobile = false }: { mobile?: boolean }) {
   const { favorites, toggleFavorite } = useUser();
@@ -233,8 +234,8 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-semibold">{entry.track.title}</p>
-                  <p className="truncate text-[11.5px] text-text-secondary">{entry.track.artist?.name}</p>
+                  <p className="truncate text-[13.5px] font-semibold">{trackTitle(entry.track)}</p>
+                  <p className="truncate text-[11.5px] text-text-secondary">{entry.track.artist ? localized(entry.track.artist.name, entry.track.artist.farsi_name) : ""}</p>
                   <div className="mt-2 flex items-center gap-2">
                     {entry.status === "done" ? (
                       <>
@@ -262,7 +263,7 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
                       type="button"
                       className="icon-button"
                       onClick={() => play(entry.track, playable)}
-                      aria-label={tr(`Play ${entry.track.title}`, `پخش ${entry.track.title}`)}
+                      aria-label={tr(`Play ${trackTitle(entry.track)}`, `پخش ${trackTitle(entry.track)}`)}
                     >
                       <Play size={16} fill="currentColor" />
                     </button>
@@ -272,7 +273,7 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
                       type="button"
                       className="icon-button"
                       onClick={() => void retryDownload(entry.track)}
-                      aria-label={tr(`Try ${entry.track.title} again`, `تلاش دوباره برای ${entry.track.title}`)}
+                      aria-label={tr(`Try ${trackTitle(entry.track)} again`, `تلاش دوباره برای ${trackTitle(entry.track)}`)}
                     >
                       <RotateCcw size={15} />
                     </button>
@@ -281,7 +282,7 @@ export function DownloadsScreen({ mobile = false }: { mobile?: boolean }) {
                     type="button"
                     className="icon-button hover:text-danger"
                     onClick={() => removeDownload(entry.track.id)}
-                    aria-label={tr(`Remove ${entry.track.title} download`, `حذف دانلود ${entry.track.title}`)}
+                    aria-label={tr(`Remove ${trackTitle(entry.track)} download`, `حذف دانلود ${trackTitle(entry.track)}`)}
                   >
                     <Trash2 size={15} />
                   </button>
