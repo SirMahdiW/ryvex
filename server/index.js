@@ -2,7 +2,16 @@ const express = require("express");
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
-const allowOrigin = process.env.CORS_ORIGIN || "*";
+const corsOrigins = (process.env.CORS_ORIGIN || "*")
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean);
+
+function resolveCorsOrigin(requestOrigin) {
+  if (corsOrigins.includes("*")) return "*";
+  if (requestOrigin && corsOrigins.includes(requestOrigin)) return requestOrigin;
+  return corsOrigins[0] || "*";
+}
 const upstreamBase = (process.env.TAPSEDA_API_BASE || "https://api.tapseda.com").replace(/\/+$/, "");
 const userAgent =
   process.env.TAPSEDA_USER_AGENT ||
@@ -182,9 +191,10 @@ async function upstreamJson(path) {
   return JSON.parse(body.toString("utf8"));
 }
 
-app.use((_req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", allowOrigin);
-  if (allowOrigin !== "*") res.setHeader("Vary", "Origin");
+app.use((req, res, next) => {
+  const origin = resolveCorsOrigin(req.headers.origin);
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  if (origin !== "*") res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "*");
   next();
@@ -1024,7 +1034,7 @@ app.get("/import/jobs/:id/progress", async (req, res) => {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
     Connection: "keep-alive",
-    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Origin": resolveCorsOrigin(undefined),
   });
   res.flushHeaders?.();
   let last = "";
