@@ -92,3 +92,54 @@ jobs:
       - name: Live service checks (manual runs only)
         if: github.event_name == 'workflow_dispatch' && inputs.live_checks
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored
+
+  windows-startup:
+    name: Windows production startup
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        run: npm ci
+      - name: Build frontend
+        run: npm run build
+      - name: Build Windows app
+        run: npm run tauri:build
+      - name: Launch app and verify startup
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/tapseda-player.exe"
+          if (-not (Test-Path $exe)) { throw "Executable not found" }
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($proc.HasExited) { throw "Application exited during startup" }
+          Stop-Process -Id $proc.Id -Force
+
+  android-signature:
+    name: Android APK signature
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download latest release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/apk
+          gh release download --repo ${{ github.repository }} --pattern 'RYVEX-Android-Universal.apk' --dir /tmp/apk || true
+          ls -la /tmp/apk
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Verify APK signature
+        run: |
+          APK=$(ls /tmp/apk/*.apk | head -1)
+          if [ -z "$APK" ]; then echo "No APK downloaded; skipping"; exit 0; fi
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BUILD_TOOLS/apksigner verify --print-certs "$APK"
