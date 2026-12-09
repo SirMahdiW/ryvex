@@ -78,7 +78,7 @@ export function classifyPlaybackError(cause: unknown): PlaybackFailure {
       retryable: false,
       message: accountGated
         ? tr(
-            "This track needs an account on TapSeda. The free listening limit has been reached.",
+            "This track needs an account on the catalogue. The free listening limit has been reached.",
             "این آهنگ به حساب تپسد نیاز دارد. سقف شنیدن رایگان به پایان رسیده است.",
           )
         : tr(

@@ -34,6 +34,7 @@ function useResetScroll<T extends HTMLElement>() {
 
 function DesktopShell({ data }: { data: AppData }) {
   const mainRef = useResetScroll<HTMLElement>();
+  const { view } = useNav();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => readDesktopPref("sidebar") === "collapsed" || (typeof window !== "undefined" && window.innerWidth < 1180),
   );
@@ -79,12 +80,15 @@ function DesktopShell({ data }: { data: AppData }) {
       <DesktopTopBar data={data} railOpen={railOpen} onToggleRail={toggleRail} />
       <div className="desk-body">
         <DesktopSidebar data={data} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} />
-        <main ref={mainRef} className="desk-main">
-          <div className="desk-main-inner">
-            <ErrorBanner data={data} />
-            <ScreenRouter data={data} />
-          </div>
-        </main>
+        <div className="desk-canvas">
+          <div className="desk-ambient" data-active={view === "nowplaying"} aria-hidden="true" />
+          <main ref={mainRef} className="desk-main">
+            <div className="desk-main-inner">
+              <ErrorBanner data={data} />
+              <ScreenRouter data={data} />
+            </div>
+          </main>
+        </div>
         {railOpen ? <DesktopRail data={data} onClose={toggleRail} /> : null}
       </div>
       <DesktopPlayer />
@@ -111,9 +115,11 @@ function writeDesktopPref(key: string, value: string) {
 
 function WebShell({ data }: { data: AppData }) {
   const scrollRef = useResetScroll<HTMLDivElement>();
+  const { view } = useNav();
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto bg-ink-0">
       <div className="ambient-glow" aria-hidden="true" />
+      <div className="np-ambient" data-active={view === "nowplaying"} aria-hidden="true" />
       <div className="relative z-10">
         <WebHeader data={data} />
         <main className="web-wrap pb-8 pt-8 sm:pt-12">

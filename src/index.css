@@ -929,6 +929,35 @@ input,
   }
 
   /* ---------- ambience ---------- */
+  /* Web Now Playing backdrop: one fixed layer for the whole window, painted
+     behind the z-10 shell. The opaque header, footer and player stay on top. */
+  .np-ambient {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 260ms var(--ease);
+  }
+  .np-ambient[data-active="true"] { opacity: 1; }
+  .np-ambient::before {
+    content: "";
+    position: absolute;
+    inset: -48px;
+    background-image: var(--np-bg, none);
+    background-position: center;
+    background-size: cover;
+    filter: blur(64px) saturate(150%);
+    opacity: 0.3;
+  }
+  .np-ambient::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.1) 0%, rgba(10, 10, 11, 0.5) 62%, var(--ink-0) 100%);
+  }
+
   .ambient-glow {
     position: fixed;
     inset: 0;
@@ -1872,17 +1901,61 @@ input:not([type="range"]):not([type="checkbox"]):focus, textarea:focus, select:f
   display: none;
 }
 
+.desk-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  background:
+    radial-gradient(1100px 420px at 18% -8%, rgba(var(--accent-rgb), 0.07), transparent 62%),
+    var(--ink-1);
+}
+
+/* Full-area Now Playing glow. Absolute (not fixed) so it tracks the canvas
+   when the library collapses or the window resizes, and never paints over the
+   sidebar, command bar or transport deck. */
+.desk-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+.desk-ambient[data-active="true"] { opacity: 1; }
+
+.desk-ambient::before {
+  content: "";
+  position: absolute;
+  inset: -48px;
+  background-image: var(--np-bg, none);
+  background-position: center;
+  background-size: cover;
+  filter: blur(56px) saturate(150%);
+  opacity: 0.34;
+}
+
+.desk-ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(10, 10, 11, 0.42) 58%, var(--ink-0) 100%);
+}
+
 .desk-main {
   position: relative;
+  z-index: 1;
   min-width: 0;
   flex: 1;
   overflow-y: auto;
   /* The canvas - not the window - decides when the layout compresses, so the
      content keeps breathing while the library and dock panels are open. */
   container-type: inline-size;
-  background:
-    radial-gradient(1100px 420px at 18% -8%, rgba(var(--accent-rgb), 0.07), transparent 62%),
-    var(--ink-1);
+  background: transparent;
   scrollbar-width: thin;
   scrollbar-color: #3d3d3d transparent;
 }

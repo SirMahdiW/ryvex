@@ -1,6 +1,6 @@
-# SirW music
+# RYVEX
 
-A cross-platform music player for [TapSeda](https://tapseda.com) with one React/TypeScript codebase and three targets:
+**RYVEX 0.4.0** — a premium cross-platform music player. One React/TypeScript codebase, three targets:
 
 - **Desktop** (Windows / macOS / Linux) via Tauri 2 + a Rust scraper that bypasses browser CORS.
 - **Mobile** (Android / iOS) via Tauri 2 mobile + the same Rust scraper and the same UI.
@@ -12,14 +12,26 @@ Dark-only deep-black interface with **three independently designed presentation 
 - **GitHub Pages website** (`/`): standalone listening experience with sticky header, editorial landing, fixed bottom player, responsive.
 - **Mobile app** (`?platform=mobile`, or Tauri on a handset): native-feeling shell with safe-area aware header, bottom tabs, compact mini player, full-screen Now Playing layer.
 
-**Android build:** download `SirW-music-universal-release.apk` from the [latest release](https://github.com/SirMahdiW/tapseda-player/releases/latest). It is a signed universal APK covering `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, `minSdk 24`, `targetSdk 36`.
+## Brand
+
+RYVEX is the official product name on every surface: window title, Android launcher label, installer display name, splash screen, notifications, widget header, About/Version panel and the website title and icons.
+
+The mark is a graphite tile with a lime “R” and a signal dot (`src/components/BrandMark.tsx`, `scripts/generate_icons.py`). The theme stays dark graphite + lime (`--accent-rgb: 30, 215, 96`).
+
+Some identifiers intentionally keep their old value so existing installations keep working:
+
+- Android `applicationId` `com.sirmahdi.tapseda_player` and the release signing key. Changing either would block updates over an installed copy.
+- Tauri identifier `com.sirmahdi.tapseda-player`, crate/package names and the storage keys (`sirw-music:user:v1`, `tapseda-player-playlists`, `sirw-desk-*`). Renaming these would wipe saved libraries, playlists and preferences.
+- Native bridge and class names (`SirWNative`, `SirWWidgetProvider`), the `tapseda` source value in data rows, and the provider API URLs and proxy routes (`api.tapseda.com`, `/api`, `/play/`). The catalogue, streams and lyrics come from that external service.
+
+**Android build:** download `RYVEX-Android-Universal.apk` from the [latest release](https://github.com/SirMahdiW/tapseda-player/releases/latest). It is a signed universal APK covering `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, `minSdk 24`, `targetSdk 36`.
 
 ## Design system
 
 All tokens live in `src/index.css`; `tailwind.config.ts` maps them to utility names, so no component hard-codes a hex value.
 
-- **Surfaces:** near-black violet base `#050409`, `ink-0…ink-4` scale, `bg-base` / `bg-surface` / `bg-elevated`, hairline `line` (white at ~6% opacity), 14px card radius.
-- **Accents:** single controlled violet family — `--accent` `#8b5cf6`, `--accent-2` `#c084fc`, plus `success` / `danger` / `warning`. Artwork gradients are derived from the same family so generated tiles never leave the brand.
+- **Surfaces:** graphite base `#000000`, `ink-0…ink-4` scale, `bg-base` / `bg-surface` / `bg-elevated`, hairline `line` (white at ~6% opacity), 14px card radius.
+- **Accents:** a single controlled lime family — `--accent-rgb: 30, 215, 96` (`#1ed760`), `--accent-2` `#1db954`, plus `success` / `danger` / `warning`. Artwork gradients are derived from the same family so generated tiles never leave the brand.
 - **Themes:** `data-theme="violet" | "obsidian" | "aurora"` on `<html>`, switched from Settings and persisted.
 - **Motion:** `data-motion` and `data-density` root attributes; every animation is gated on `prefers-reduced-motion` *and* the user's own reduce-motion switch.
 - **Ambient:** one soft accent glow behind heroes, disabled below `1280px`.
@@ -255,7 +267,7 @@ npm run tauri android build
 powershell -ExecutionPolicy Bypass -File scripts/sign-android-apk.ps1
 ```
 
-The script aligns (`zipalign -p 4`) and signs (`apksigner`, v2 + v3) the universal APK into `dist-android/SirW-music-universal-release.apk`, then prints the SHA-256 and the certificate digests. It creates `src-tauri/keystore/tapseda-release.jks` on first run; the keystore is git-ignored and must be kept, because Android refuses to update an installed app signed with a different key.
+The script aligns (`zipalign -p 4`) and signs (`apksigner`, v2 + v3) the universal APK into `dist-android/RYVEX-Android-Universal.apk`, then prints the SHA-256 and the certificate digests. It creates `src-tauri/keystore/tapseda-release.jks` on first run; the keystore is git-ignored and must be kept, because Android refuses to update an installed app signed with a different key.
 
 ## Configuration
 
@@ -527,7 +539,7 @@ Only `tapseda-player-volume` is stored in `localStorage`; no audio URL is persis
 | target | works now | how I know |
 |--------|-----------|------------|
 | desktop — network layer | yes | `cargo test test_get_stream_url_returns_playable_url`, `playable response: 206 Partial Content content-type=Some("audio/mp4")` |
-| desktop — window (UI) | yes | portable v0.3.9 exe opened a 1396×919 "SirW music" window; captured at 1396×919 and again after resizing to 1024×700 |
+| desktop — window (UI) | yes | portable v0.3.9 exe opened a 1396×919 "RYVEX" window; captured at 1396×919 and again after resizing to 1024×700 |
 | web dev | yes | `1 passed (19.5s)`, `AUDIO_STATE` `readyState:4`, `currentTime > 0` |
 | web prod (with deployed proxy) | yes | `curl http://localhost:8787/api/...` returned `200` + `Access-Control-Allow-Origin` header |
 | web prod (direct, no proxy) | no — CORS | `STILL NO CORS` on the canonical request |
@@ -546,7 +558,7 @@ Still not verified here: a clean install from the MSI/NSIS bundles (the portable
 
 | field | value |
 |-------|-------|
-| file | `dist-android/SirW-music-universal-release.apk` |
+| file | `dist-android/RYVEX-Android-Universal.apk` |
 | size | `56,556,028` bytes (53.9 MiB) |
 | sha256 | `F4F3DAB1B8BD26FC84A180900C1A7CC56042C4CF4D5576938141E68211BC4886` |
 | package | `com.sirmahdi.tapseda_player` (`versionCode=1003`, `versionName=0.1.3`) |
@@ -569,7 +581,7 @@ npm run tauri:build
 npm run tauri android init
 npm run tauri android build
 powershell -ExecutionPolicy Bypass -File scripts/sign-android-apk.ps1
-adb install -r dist-android/SirW-music-universal-release.apk
+adb install -r dist-android/RYVEX-Android-Universal.apk
 npm run tauri ios init
 npm run tauri ios build
 npm run tauri icon path/to/icon.png

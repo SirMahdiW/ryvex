@@ -34,7 +34,7 @@ export default function MobileHome({ data }: { data: AppData }) {
     { icon: Heart, label: tr("Favorites", "موردعلاقه‌ها"), value: tr(`${num(favorites.length)} songs`, `${num(favorites.length)} آهنگ`), view: "favorites" as const },
     { icon: CloudDownload, label: tr("Downloads", "دانلودها"), value: tr(`${num(offline)} offline`, `${num(offline)} آفلاین`), view: "downloads" as const },
     { icon: ListMusic, label: tr("Playlists", "پلی‌لیست‌ها"), value: tr(`${num(data.playlists.length)} saved`, `${num(data.playlists.length)} ذخیره`), view: "playlists" as const },
-    { icon: Disc3, label: tr("Mixes & remixes", "میکس و ریمیکس"), value: tr("TapSeda DJs", "دی‌جی‌های تپ‌صدا"), view: "mixes" as const },
+    { icon: Disc3, label: tr("Mixes & remixes", "میکس و ریمیکس"), value: tr("Featured DJs", "دی‌جی‌های منتخب"), view: "mixes" as const },
     { icon: Sparkles, label: tr("Featured playlists", "پلی‌لیست‌های منتخب"), value: tr("Curated", "دست‌چین‌شده"), view: "publicPlaylists" as const },
     { icon: AudioLines, label: tr("Library", "کتابخانه"), value: tr("Everything", "همه‌ی مجموعه"), view: "library" as const },
   ];

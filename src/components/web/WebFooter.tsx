@@ -13,11 +13,11 @@ export default function WebFooter() {
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black">
               <BrandMark size={19} />
             </span>
-            <span className="text-[14px] font-semibold">SirW music</span>
+            <span className="text-[14px] font-semibold">RYVEX</span>
           </div>
           <p className="mt-4 max-w-[380px] text-[12.5px] leading-relaxed text-text-secondary">
-            A focused player for the TapSeda catalogue. Full-length streams, a ten-band equalizer, offline downloads and
-            playlists that stay on your device.
+            A premium music player. Full-length streams, a ten-band equalizer, offline downloads and playlists that
+            stay on your device.
           </p>
           <p className="mt-4 text-[11px] text-text-muted">No account required. Nothing leaves your browser.</p>
         </div>
@@ -46,7 +46,7 @@ export default function WebFooter() {
       </div>
 
       <div className="web-wrap flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle py-6 text-[11px] text-text-muted">
-        <p>© {new Date().getFullYear()} SirW music. Catalogue and streams belong to TapSeda.</p>
+        <p>© {new Date().getFullYear()} RYVEX. Catalogue and streams belong to their original rights holders.</p>
         <div className="flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <Github size={12} /> Static build for GitHub Pages

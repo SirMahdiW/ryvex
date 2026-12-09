@@ -169,7 +169,7 @@ export default function QueueScreen() {
               <p className="text-[21px] font-semibold">
                 {num(new Set(history.map((entry) => entry.track.id)).size)}
               </p>
-              <p className="text-[11px] text-text-secondary">{tr("Distinct TapSeda rows", "ردیف‌های متمایز تپ‌صدا")}</p>
+              <p className="text-[11px] text-text-secondary">{tr("Distinct catalogue rows", "ردیف‌های متمایز کاتالوگ")}</p>
             </div>
           </div>
 

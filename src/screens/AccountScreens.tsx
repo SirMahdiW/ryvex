@@ -41,7 +41,7 @@ export function ProfileScreen({ mobile = false }: { mobile?: boolean }) {
   const recent = history.slice(0, mobile ? 4 : 6);
 
   const save = () => {
-    updateProfile({ name: name.trim() || tr("SirW listener", "شنونده SirW"), email: email.trim() || "listener@sirw.music" });
+    updateProfile({ name: name.trim() || tr("RYVEX listener", "شنونده RYVEX"), email: email.trim() || "listener@ryvex.app" });
     setEditing(false);
   };
 
@@ -398,11 +398,11 @@ export function SettingsScreen() {
             {tr("Visit", "بازدید")} <ExternalLink size={13} />
           </a>
         </SettingRow>
-        <SettingRow title={tr("Catalogue source", "منبع کاتالوگ")} body={tr("Live TapSeda public JSON endpoints through the Rust scraper or the web proxy.", "نقطه‌های پایانی JSON عمومی و زندهٔ TapSeda از طریق اسکراپر Rust یا پروکسی وب.")}>
-          <span className="badge badge-neutral">TapSeda</span>
+        <SettingRow title={tr("Catalogue source", "منبع کاتالوگ")} body={tr("Live public catalogue endpoints through the Rust scraper or the web proxy.", "نقطه‌های پایانی JSON عمومی و زندهٔ کاتالوگ از طریق اسکراپر Rust یا پروکسی وب.")}>
+          <span className="badge badge-neutral">{tr("Live", "زنده")}</span>
         </SettingRow>
-        <SettingRow title={tr("Version", "نسخه")} body={tr("SirW music 0.2.0 · Tauri 2 + React 18 + TypeScript.", "SirW music 0.2.0 · Tauri 2 + React 18 + TypeScript.")}>
-          <span className="badge badge-neutral">0.2.0</span>
+        <SettingRow title={tr("Version", "نسخه")} body={tr("RYVEX 0.4.0 · Tauri 2 + React 18 + TypeScript.", "RYVEX 0.4.0 · Tauri 2 + React 18 + TypeScript.")}>
+          <span className="badge badge-neutral">0.4.0</span>
         </SettingRow>
       </section>
 

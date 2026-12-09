@@ -48,7 +48,7 @@ export function BrowseScreen({ data, mobile = false }: { data: AppData; mobile?:
       <ScreenHeader
         eyebrow={tr("Browse", "کاوش")}
         title={tr("Browse the catalogue", "مرور کاتالوگ")}
-        subtitle={tr(`${num(data.browseCount)} tracks in the live TapSeda catalogue. Sort, filter by genre and keep exploring.`, `${num(data.browseCount)} قطعه در کاتالوگ زندهٔ TapSeda. مرتب کن، بر اساس سبک فیلتر کن و کاوش را ادامه بده.`)}
+        subtitle={tr(`${num(data.browseCount)} tracks in the live catalogue. Sort, filter by genre and keep exploring.`, `${num(data.browseCount)} قطعه در کاتالوگ زنده. مرتب کن، بر اساس سبک فیلتر کن و کاوش را ادامه بده.`)}
         actions={
           <label className="relative">
             <span className="sr-only">{tr("Sort catalogue", "مرتب‌سازی کاتالوگ")}</span>
@@ -189,7 +189,7 @@ export function CategoriesScreen({ data }: { data: AppData; mobile?: boolean }) 
       <ScreenHeader
         eyebrow={tr("Genres and moods", "سبک‌ها و حال‌وهوا")}
         title={tr("Categories", "دسته‌بندی‌ها")}
-        subtitle={tr("Every genre TapSeda publishes, with the artists in each one.", "همهٔ سبک‌هایی که TapSeda منتشر می‌کند، همراه با هنرمندان هر کدام.")}
+        subtitle={tr("Every genre in the catalogue, with the artists in each one.", "همهٔ سبک‌های کاتالوگ، همراه با هنرمندان هر کدام.")}
         actions={
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" size={14} />
@@ -288,7 +288,7 @@ export function CategoryScreen({ data, mobile = false }: { data: AppData; mobile
             <p className="eyebrow mb-2">{tr("Genre", "سبک")}</p>
             <h1 className="text-[36px] font-semibold leading-none tracking-[-0.04em]">{category?.name ?? slug}</h1>
             <p className="mt-2 max-w-[520px] text-[12.5px] text-white/70">
-              {category?.description || tr("Artists published by TapSeda in this genre.", "هنرمندانی که TapSeda در این سبک منتشر کرده است.")}
+              {category?.description || tr("Artists published in this genre.", "هنرمندانی که در این سبک منتشر کرده‌اند.")}
             </p>
             <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-white/45">{tr(`${num(count ?? category?.artist_count ?? 0)} artists`, `${num(count ?? category?.artist_count ?? 0)} هنرمند`)}</p>
           </div>
@@ -456,7 +456,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
           ))}
         </div>
       ) : tracks.length === 0 && !error ? (
-        <EmptyState icon={Disc3} title={tr("No tracks for this artist", "قطعه‌ای برای این هنرمند نیست")} body={tr("TapSeda has no playable tracks listed for this artist yet.", "TapSeda هنوز قطعهٔ قابل‌پخشی برای این هنرمند ثبت نکرده است.")} />
+        <EmptyState icon={Disc3} title={tr("No tracks for this artist", "قطعه‌ای برای این هنرمند نیست")} body={tr("No playable tracks are listed for this artist yet.", "هنوز قطعهٔ قابل‌پخشی برای این هنرمند ثبت نشده است.")} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
           <div>
@@ -524,7 +524,7 @@ export function ArtistScreen({ data, mobile = false }: { data: AppData; mobile?:
             <div className="glass-panel p-5">
               <p className="eyebrow mb-2">{tr("About", "درباره")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
-                {tr(`${localized(artist?.name, artist?.farsi_name) || slug} publishes on TapSeda. Play counts and releases below come from the public JSON catalogue, not a separate biography API.`, `${localized(artist?.name, artist?.farsi_name) || slug} در TapSeda منتشر می‌کند. آمار پخش و آثار زیر از کاتالوگ عمومی JSON می‌آید، نه از یک API جداگانهٔ زندگی‌نامه.`)}
+                {tr(`${localized(artist?.name, artist?.farsi_name) || slug} publishes in the catalogue. Play counts and releases below come from the public JSON catalogue, not a separate biography API.`, `${localized(artist?.name, artist?.farsi_name) || slug} در کاتالوگ منتشر می‌کند. آمار پخش و آثار زیر از کاتالوگ عمومی JSON می‌آید، نه از یک API جداگانهٔ زندگی‌نامه.`)}
               </p>
               <p className="mt-3 text-[11px] text-text-muted">{tr("Verified:", "تأییدشده:")} {artist?.is_verified ? tr("Yes", "بله") : tr("No", "خیر")}</p>
             </div>
@@ -615,7 +615,7 @@ export function AlbumScreen({ mobile = false }: { mobile?: boolean }) {
         <button type="button" className="btn" onClick={() => navigate("browse")}>
           <ArrowLeft size={14} /> {tr("Browse", "مرور")}
         </button>
-        <EmptyState icon={Disc3} title={tr("Release not available", "اثر در دسترس نیست")} body={error ?? tr("This track could not be loaded from TapSeda.", "این قطعه از TapSeda بارگذاری نشد.")} />
+        <EmptyState icon={Disc3} title={tr("Release not available", "اثر در دسترس نیست")} body={error ?? tr("This track could not be loaded from the catalogue.", "این قطعه از کاتالوگ بارگذاری نشد.")} />
       </div>
     );
   }

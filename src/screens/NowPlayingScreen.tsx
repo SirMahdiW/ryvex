@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Volume2,
 } from "lucide-react";
+import { useEffect } from "react";
 import JalebiBars from "../components/JalebiBars";
 import SuggestedShelf from "../components/SuggestedShelf";
 import { Cover } from "../components/ui";
@@ -110,6 +111,20 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
   } = usePlayer();
   const { isFavorite, toggleFavorite, downloadFor, startDownload } = useUser();
   const { navigate } = useNav();
+
+  // The app shells paint one full-area ambient layer from this URL (see
+  // .desk-ambient / .np-ambient in index.css). The page itself stays transparent
+  // so the glow never stops at the content column or scrolls away.
+  const ambientArt = currentTrack ? trackCover(currentTrack, "large") : null;
+  useEffect(() => {
+    if (mobile) return;
+    const root = document.documentElement;
+    if (ambientArt) root.style.setProperty("--np-bg", `url("${ambientArt}")`);
+    else root.style.removeProperty("--np-bg");
+    return () => {
+      root.style.removeProperty("--np-bg");
+    };
+  }, [ambientArt, mobile]);
 
   if (!currentTrack) {
     return (
@@ -304,13 +319,6 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
 
   return (
     <div className="now-playing-screen screen-enter relative">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]" aria-hidden="true">
-        {backdrop ? (
-          <img src={backdrop} alt="" className="h-full w-full scale-110 object-cover blur-3xl" />
-        ) : null}
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-ink-0/70 to-ink-0" />
-      </div>
-
       <div className="relative z-10">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -471,7 +479,7 @@ export default function NowPlayingScreen({ mobile = false, onClose }: { mobile?:
             <section className="rounded-[14px] border border-border-subtle bg-ink-2 p-4">
               <p className="kicker mb-2">{tr("About this track", "درباره‌ی این آهنگ")}</p>
               <p className="text-[12px] leading-relaxed text-text-secondary">
-                {currentTrack.artist.is_verified ? tr("Verified artist on TapSeda. ", "هنرمند تأییدشده در TapSeda. ") : ""}
+                {currentTrack.artist.is_verified ? tr("Verified artist. ", "هنرمند تأییدشده. ") : ""}
                 {tr(`${currentTrack.play_count != null ? num(currentTrack.play_count) : "—"} plays and `, `${currentTrack.play_count != null ? num(currentTrack.play_count) : "—"} پخش و`)}{" "}
                 {tr(`${currentTrack.like_count != null ? num(currentTrack.like_count) : "—"} likes in the public catalogue.`, `${currentTrack.like_count != null ? num(currentTrack.like_count) : "—"} لایک در کاتالوگ عمومی.`)}
                 {currentTrack.release_date_shamsi ? tr(` Released ${currentTrack.release_date_shamsi}.`, ` انتشار ${currentTrack.release_date_shamsi}.`) : ""}

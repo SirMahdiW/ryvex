@@ -80,9 +80,9 @@ export function PublicPlaylistsScreen({ mobile = false }: { mobile?: boolean }) 
   return (
     <div className="screen-enter space-y-7">
       <ScreenHeader
-        eyebrow={tr("From TapSeda", "از تپ‌صدا")}
+        eyebrow={tr("From the catalogue", "از کاتالوگ")}
         title={tr("Featured playlists", "پلی‌لیست‌های منتخب")}
-        subtitle={tr("Curated TapSeda collections; from rap and pop to remixes and instrumentals.", "مجموعه‌های دست‌چین‌شده‌ی تپ‌صدا؛ از رپ و پاپ تا ریمیکس و موسیقی بی‌کلام.")}
+        subtitle={tr("Curated collections; from rap and pop to remixes and instrumentals.", "مجموعه‌های دست‌چین‌شده؛ از رپ و پاپ تا ریمیکس و موسیقی بی‌کلام.")}
       />
 
       {loading ? (
@@ -268,7 +268,7 @@ export function PublicPlaylistScreen({ data, mobile = false }: { data: AppData; 
               <p className="mt-3 max-w-[640px] text-[13px] leading-relaxed text-white/80">{playlist.description}</p>
             ) : null}
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-white/85">
-              <span className="font-bold text-white">{tr("TapSeda", "تپ‌صدا")}</span>
+              <span className="font-bold text-white">{tr("Catalogue", "کاتالوگ")}</span>
               <span aria-hidden="true">•</span>
               <span>{songCount(count || tracks.length)}</span>
               {totalSeconds > 0 ? (

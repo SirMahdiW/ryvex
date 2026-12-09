@@ -104,7 +104,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
   }
 
   private val artworkExecutor = Executors.newSingleThreadExecutor()
-  private var title = "SirW music"
+  private var title = "RYVEX"
   private var artist = ""
   private var album = ""
   private var coverUrl: String? = null
@@ -243,7 +243,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     } catch (_: Throwable) {
       return
     }
-    title = json.optString("title", "SirW music").ifBlank { "SirW music" }
+    title = json.optString("title", "RYVEX").ifBlank { "RYVEX" }
     artist = json.optString("artist", "")
     album = json.optString("album", "")
     durationMs = json.optLong("duration", 0L).coerceAtLeast(0L)
@@ -305,7 +305,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
    *  session (and its executor) alive, so the next track can reuse it. */
   fun clear() {
     if (released) return
-    title = "SirW music"
+    title = "RYVEX"
     artist = ""
     album = ""
     coverUrl = null
@@ -481,7 +481,7 @@ class MediaSessionBridge(private val context: Context, private val webView: WebV
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val channel = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW).apply {
-      description = "Media controls for SirW music"
+      description = "Media controls for RYVEX"
       setShowBadge(false)
       lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
     }

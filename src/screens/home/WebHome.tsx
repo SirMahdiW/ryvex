@@ -43,7 +43,7 @@ export default function WebHome({ data }: { data: AppData }) {
       >
         <div className="relative grid items-center gap-14 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="min-w-0">
-            <p className="kicker">{tr("TapSeda catalogue · full-length streams", "کاتالوگ تپ‌صدا · استریم کامل")}</p>
+            <p className="kicker">{tr("Full-length streams · no account needed", "استریم کامل · بدون نیاز به حساب")}</p>
             <h1 className="display-xl mt-4">
               {tr("Music that", "موسیقی‌ای که")}
               <br />

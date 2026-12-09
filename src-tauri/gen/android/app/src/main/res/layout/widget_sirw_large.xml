@@ -48,7 +48,7 @@
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="8"
-                android:text="SirW music"
+                android:text="RYVEX"
                 android:textColor="#FFFFFF"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -61,7 +61,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:letterSpacing="0.03"
-                android:text="SirW music"
+                android:text="RYVEX"
                 android:textColor="#B7C0BA"
                 android:textSize="12.5sp" />
 
@@ -77,7 +77,7 @@
                 android:paddingTop="7dp"
                 android:paddingEnd="10dp"
                 android:paddingBottom="7dp"
-                android:text="SirW music"
+                android:text="RYVEX"
                 android:textColor="#CFE8D8"
                 android:textSize="11.5sp"
                 android:textStyle="italic" />

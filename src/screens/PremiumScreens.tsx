@@ -8,7 +8,7 @@ import { num, tr } from "../lib/i18n";
 
 function features() {
   return [
-    { label: tr("Full-length TapSeda streams", "استریم کامل کاتالوگ TapSeda"), free: true, premium: true, studio: true },
+    { label: tr("Full-length catalogue streams", "استریم کامل کاتالوگ"), free: true, premium: true, studio: true },
     { label: tr("Unlimited playlists", "پلی‌لیست نامحدود"), free: true, premium: true, studio: true },
     { label: tr("Ten-band equalizer", "اکولایزر ده‌باندی"), free: true, premium: true, studio: true },
     { label: tr("Offline downloads", "دانلود آفلاین"), free: false, premium: true, studio: true },
@@ -266,8 +266,8 @@ export function PremiumScreen() {
           </div>
           <p className="text-[12px] leading-relaxed text-text-secondary">
             {tr(
-              "SirW music has no payments backend. Activating a plan flips a local membership flag so the premium states and offline tools can be demonstrated end to end. No card fields, no charge, no account on a server.",
-              "SirW music بک‌اند پرداخت ندارد. فعال‌سازی یک پلن یک پرچم عضویت محلی را تغییر می‌دهد تا حالت‌های پرمیوم و ابزارهای آفلاین به‌صورت سرتاسری نمایش داده شوند. بدون فیلد کارت، بدون پرداخت، بدون حساب روی سرور.",
+              "RYVEX has no payments backend. Activating a plan flips a local membership flag so the premium states and offline tools can be demonstrated end to end. No card fields, no charge, no account on a server.",
+              "RYVEX بک‌اند پرداخت ندارد. فعال‌سازی یک پلن یک پرچم عضویت محلی را تغییر می‌دهد تا حالت‌های پرمیوم و ابزارهای آفلاین به‌صورت سرتاسری نمایش داده شوند. بدون فیلد کارت، بدون پرداخت، بدون حساب روی سرور.",
             )}
           </p>
           <p className="mt-2 flex items-start gap-2 text-[11px] text-text-muted">

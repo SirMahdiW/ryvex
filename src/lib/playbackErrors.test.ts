@@ -35,7 +35,7 @@ describe("classifyPlaybackError", () => {
     expect(failure.kind).toBe("access");
     expect(failure.retryable).toBe(false);
     expect(failure.message).toBe(
-      "This track needs an account on TapSeda. The free listening limit has been reached.",
+      "This track needs an account on the catalogue. The free listening limit has been reached.",
     );
   });
 

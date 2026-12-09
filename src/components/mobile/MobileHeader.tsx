@@ -8,7 +8,7 @@ import { tr } from "../../lib/i18n";
 
 function labels(): Partial<Record<View, string>> {
   return {
-  home: "SirW music",
+  home: "RYVEX",
   library: tr("Library", "کتابخانه"),
   playlists: tr("Playlists", "پلی‌لیست‌ها"),
   playlist: tr("Playlist", "پلی‌لیست"),
@@ -37,7 +37,7 @@ function labels(): Partial<Record<View, string>> {
 export default function MobileHeader() {
   const { view, navigate, back, canBack } = useNav();
   const { unreadCount, profile } = useUser();
-  const title = labels()[view] ?? "SirW music";
+  const title = labels()[view] ?? "RYVEX";
 
   return (
     <header className="mobile-header safe-top">

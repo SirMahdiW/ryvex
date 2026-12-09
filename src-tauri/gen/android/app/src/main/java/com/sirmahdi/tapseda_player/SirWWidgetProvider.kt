@@ -12,7 +12,7 @@ import android.widget.RemoteViews
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Home-screen music widget for SirW music.
+ * Home-screen music widget for RYVEX.
  *
  * Supported layouts (chosen from the widget size the launcher reports):
  *  - small   (~150x100): artwork, title, artist, play/pause, next.
@@ -181,7 +181,7 @@ class SirWWidgetProvider : AppWidgetProvider() {
 
     private fun subtitleFor(title: String, artist: String): String = when {
       title.isBlank() -> "Tap to play"
-      else -> artist.ifBlank { "SirW music" }
+      else -> artist.ifBlank { "RYVEX" }
     }
 
     private fun formatClock(seconds: Int): String {
@@ -315,7 +315,7 @@ class SirWWidgetProvider : AppWidgetProvider() {
       durationMs: Long,
     ): RemoteViews {
       val views = RemoteViews(context.packageName, R.layout.widget_sirw_small)
-      views.setTextViewText(R.id.widget_title, title.ifBlank { "SirW music" })
+      views.setTextViewText(R.id.widget_title, title.ifBlank { "RYVEX" })
       views.setTextViewText(R.id.widget_subtitle, subtitleFor(title, artist))
       views.setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play)
       views.setImageViewResource(R.id.widget_prev, R.drawable.ic_media_prev)
@@ -349,7 +349,7 @@ class SirWWidgetProvider : AppWidgetProvider() {
       lyric: String,
     ): RemoteViews {
       val views = RemoteViews(context.packageName, R.layout.widget_sirw)
-      views.setTextViewText(R.id.widget_title, title.ifBlank { "SirW music" })
+      views.setTextViewText(R.id.widget_title, title.ifBlank { "RYVEX" })
       views.setTextViewText(R.id.widget_subtitle, subtitleFor(title, artist))
       views.setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play)
       views.setImageViewResource(R.id.widget_prev, R.drawable.ic_media_prev)
@@ -406,7 +406,7 @@ class SirWWidgetProvider : AppWidgetProvider() {
       lyric: String,
     ): RemoteViews {
       val views = RemoteViews(context.packageName, R.layout.widget_sirw_large)
-      views.setTextViewText(R.id.widget_title, title.ifBlank { "SirW music" })
+      views.setTextViewText(R.id.widget_title, title.ifBlank { "RYVEX" })
       views.setTextViewText(R.id.widget_subtitle, subtitleFor(title, artist))
       views.setTextViewText(R.id.widget_lyric, lyric.ifBlank { "No lyrics yet" })
       views.setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play)

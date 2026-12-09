@@ -157,7 +157,7 @@ export default function ImportWidget({ data }: { data: AppData }) {
       case "resolving":
         return tr("Reading the playlist from the provider…", "در حال خواندن پلی‌لیست از ارائه‌دهنده…");
       case "matching":
-        return tr("Matching every row against the TapSeda catalogue…", "در حال تطبیق همه‌ی ردیف‌ها با کاتالوگ تپ‌صدا…");
+        return tr("Matching every row against the catalogue…", "در حال تطبیق همه‌ی ردیف‌ها با کاتالوگ…");
       case "acquiring":
         return tr("Acquiring 30-second previews for the remaining rows…", "در حال آماده‌سازی پیش‌نمایش‌های ۳۰ ثانیه برای ردیف‌های باقی‌مانده…");
       case "done":

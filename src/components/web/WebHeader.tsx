@@ -36,11 +36,11 @@ export default function WebHeader({ data }: { data: AppData }) {
   return (
     <header className="web-header">
       <div className="web-wrap flex h-full items-center gap-6">
-        <button type="button" className="flex shrink-0 items-center gap-2.5" onClick={() => navigate("home")} aria-label={tr("SirW music home", "صفحه‌ی اصلی SirW music")}>
+        <button type="button" className="flex shrink-0 items-center gap-2.5" onClick={() => navigate("home")} aria-label={tr("RYVEX home", "صفحه‌ی اصلی RYVEX")}>
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black">
             <BrandMark size={19} />
           </span>
-          <span className="text-[15px] font-extrabold tracking-[-0.02em]">SirW music</span>
+          <span className="text-[15px] font-extrabold tracking-[-0.02em]">RYVEX</span>
         </button>
 
         <nav className="hidden items-center gap-5 lg:flex" aria-label={tr("Main path", "مسیر اصلی")}>

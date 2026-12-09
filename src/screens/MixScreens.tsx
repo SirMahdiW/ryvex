@@ -121,9 +121,9 @@ export function MixersScreen({ data, mobile = false }: { data?: AppData; mobile?
   return (
     <div className="screen-enter space-y-7">
       <ScreenHeader
-        eyebrow={tr("From TapSeda", "از تپ‌صدا")}
+        eyebrow={tr("From the catalogue", "از کاتالوگ")}
         title={tr("Mixes & remixes", "میکس و ریمیکس")}
-        subtitle={tr("TapSeda DJs and remixers; fresh takes on tracks you love.", "دی‌جی‌ها و ریمیکس‌کننده‌های تپ‌صدا؛ نسخه‌های تازه از آهنگ‌هایی که دوست داری.")}
+        subtitle={tr("DJs and remixers; fresh takes on tracks you love.", "دی‌جی‌ها و ریمیکس‌کننده‌ها؛ نسخه‌های تازه از آهنگ‌هایی که دوست داری.")}
       />
 
       {yourMixes.length > 0 ? (

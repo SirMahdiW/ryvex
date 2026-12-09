@@ -240,7 +240,7 @@ export default function SearchScreen({
           {!data.loading && data.results.length === 0 && !data.error ? (
             <EmptyState
               icon={Search}
-              title={tr("Nothing found on TapSeda", "چیزی در تپ‌صدا پیدا نشد")}
+              title={tr("Nothing found in the catalogue", "چیزی در کاتالوگ پیدا نشد")}
               body={tr("Try a shorter word, a Persian title or one of the suggested searches. 30-second previews are searchable too.", "یک کلمه‌ی کوتاه‌تر، عنوان فارسی یا یکی از جستجوهای پیشنهادی را امتحان کن. پیش‌نمایش‌های ۳۰ ثانیه‌ای هم جستجو می‌شوند.")}
             />
           ) : null}

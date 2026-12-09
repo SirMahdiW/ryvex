@@ -88,14 +88,14 @@ export default function DesktopSidebar({
           type="button"
           className="flex min-w-0 items-center gap-2.5"
           onClick={() => navigate("home")}
-          aria-label={tr("SirW music home", "خانه‌ی SirW music")}
-          title={tr("SirW music", "SirW music")}
+          aria-label={tr("RYVEX home", "خانه‌ی RYVEX")}
+          title={tr("RYVEX", "RYVEX")}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-black">
             <BrandMark size={18} />
           </span>
           <span className="desk-side-brand-text min-w-0">
-            <span className="block truncate text-[14px] font-extrabold tracking-[-0.02em]">SirW music</span>
+            <span className="block truncate text-[14px] font-extrabold tracking-[-0.02em]">RYVEX</span>
             <span className="block truncate text-[10px] uppercase tracking-[0.16em] text-text-muted">
               {tr("Windows", "ویندوز")}
             </span>

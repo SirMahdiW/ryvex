@@ -18,7 +18,7 @@ param(
     [string]$Keystore = "src-tauri/keystore/tapseda-release.jks",
     [string]$Alias = "tapseda",
     [string]$StorePass = "tapseda-release-2026",
-    [string]$Out = "dist-android/SirW-music-universal-release.apk"
+    [string]$Out = "dist-android/RYVEX-Android-Universal.apk"
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,7 +59,7 @@ if (-not (Test-Path $Keystore)) {
         -validity 10000 `
         -storepass $StorePass `
         -keypass $StorePass `
-        -dname "CN=SirW music, OU=TapSeda Player, O=SirMahdiW, L=Tehran, C=IR"
+        -dname "CN=RYVEX, OU=RYVEX, O=SirMahdiW, L=Tehran, C=IR"
     if ($LASTEXITCODE -ne 0) { throw "keytool failed with exit code $LASTEXITCODE" }
 }
 

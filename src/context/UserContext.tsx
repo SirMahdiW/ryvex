@@ -34,8 +34,8 @@ const defaultSettings: Settings = {
 };
 
 const defaultProfile: Profile = {
-  name: "SirW listener",
-  email: "listener@sirw.music",
+  name: "RYVEX listener",
+  email: "listener@ryvex.app",
   joinedAt: Date.now(),
   plan: "free",
   planCycle: "monthly",
@@ -53,7 +53,7 @@ function seedNotifications(): AppNotification[] {
   return [
     {
       id: "welcome",
-      title: tr("Welcome to SirW music", "به SirW music خوش آمدی"),
+      title: tr("Welcome to RYVEX", "به RYVEX خوش آمدی"),
       body: tr(
         "Your library, favorites and equalizer settings are stored on this device.",
         "کتابخانه، موردعلاقه‌ها و تنظیمات اکولایزر روی همین دستگاه ذخیره می‌شوند.",
@@ -264,7 +264,7 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
               progress: 0,
               sizeBytes: 0,
               at: Date.now(),
-              error: tr("Only TapSeda tracks can be saved here.", "فقط آهنگ‌های تپ‌صدا را می‌توان اینجا ذخیره کرد."),
+              error: tr("Only catalogue tracks can be saved here.", "فقط آهنگ‌های کاتالوگ را می‌توان اینجا ذخیره کرد."),
             },
             ...current.downloads.filter((entry) => entry.track.id !== track.id),
           ],

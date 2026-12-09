@@ -42,7 +42,7 @@
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="6"
-                android:text="SirW music"
+                android:text="RYVEX"
                 android:textColor="#FFFFFF"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
@@ -54,7 +54,7 @@
                 android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="SirW music"
+                android:text="RYVEX"
                 android:textColor="#B7C0BA"
                 android:textSize="9.5sp" />
         </LinearLayout>

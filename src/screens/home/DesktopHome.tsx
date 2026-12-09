@@ -59,8 +59,8 @@ export default function DesktopHome({ data }: { data: AppData }) {
             </button>
             <p className="mt-4 max-w-[46ch] text-[12.5px] leading-relaxed text-text-muted">
               {tr(
-                `From the live TapSeda catalogue · ${num(data.hotTracks.length)} tracks ready to stream, no account needed.`,
-                `از کاتالوگ زنده‌ی تپ‌صدا · ${num(data.hotTracks.length)} آهنگ آماده‌ی پخش، بدون نیاز به حساب.`,
+                `From the live catalogue · ${num(data.hotTracks.length)} tracks ready to stream, no account needed.`,
+                `از کاتالوگ زنده · ${num(data.hotTracks.length)} آهنگ آماده‌ی پخش، بدون نیاز به حساب.`,
               )}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -395,7 +395,7 @@ export default function DesktopHome({ data }: { data: AppData }) {
           <span className="min-w-0 flex-1">
             <span className="block text-[13.5px] font-semibold">{tr("Featured playlists", "پلی‌لیست‌های منتخب")}</span>
             <span className="mt-0.5 block truncate text-[11.5px] text-text-secondary">
-              {tr("Curated TapSeda collections", "مجموعه‌های منتخب تپ‌صدا")}
+              {tr("Curated collections", "مجموعه‌های منتخب")}
             </span>
           </span>
           <ArrowRight size={16} className="shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" />

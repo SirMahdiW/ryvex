@@ -104,7 +104,7 @@ export default function DesktopTopBar({
       </div>
 
       <div className="desk-crumb hidden md:flex">
-        <span>{tr("SirW music", "SirW music")}</span>
+        <span>{tr("RYVEX", "RYVEX")}</span>
         <span aria-hidden="true">/</span>
         <b className="truncate">{section}</b>
       </div>

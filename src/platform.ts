@@ -42,7 +42,7 @@ export function usePlatform(): Platform {
 
 /** Copy that changes with the surface, kept in one place. */
 export const platformCopy: Record<Platform, { name: string; tagline: string }> = {
-  desktop: { name: "SirW music", tagline: "Desktop player" },
-  web: { name: "SirW music", tagline: "Listen everywhere" },
-  mobile: { name: "SirW music", tagline: "Pocket player" },
+  desktop: { name: "RYVEX", tagline: "Desktop player" },
+  web: { name: "RYVEX", tagline: "Listen everywhere" },
+  mobile: { name: "RYVEX", tagline: "Pocket player" },
 };
