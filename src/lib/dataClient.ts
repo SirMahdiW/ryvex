@@ -438,7 +438,7 @@ export async function searchAll(query: string): Promise<{ tapseda: Track[]; free
   // The two providers are independent; running them in sequence doubled the
   // time between typing and seeing results.
   const [tapseda, free] = await Promise.all([
-    searchTracks(query),
+    searchTracks(query).catch((): Track[] => []),
     searchExternal(query).catch((): Track[] => []),
   ]);
   return { tapseda, free };
