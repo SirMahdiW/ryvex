@@ -37,6 +37,15 @@
     "android": {
       "versionCode": 1040,
       "minSdkVersion": 24
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIyQUE1QzQ4RUI0MkJDNDEKUldSQnZFTHJTRnlxc2k0OW94OTVRVHhhRWZHcjJETXlZaHUyNVhPYW9uZGlWL2kwcHpCYzNaZXYK",
+      "endpoints": [
+        "https://github.com/SirMahdiW/ryvex/releases/latest/download/latest.json"
+      ]
     }
   }
 }

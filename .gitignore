@@ -37,3 +37,7 @@ src-tauri/gen/android/.kotlin/
 
 
 dist-windows/
+
+# updater signing key
+src-tauri/updater.key
+src-tauri/updater.key.pub

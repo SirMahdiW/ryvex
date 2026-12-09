@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import Shell from "./components/Shell";
 import MediaSessionSync from "./components/MediaSessionSync";
+import UpdatePrompt from "./components/UpdatePrompt";
 import { NavProvider } from "./context/NavContext";
 import { LyricsProvider } from "./context/LyricsContext";
 import { PlayerProvider } from "./context/PlayerContext";
@@ -510,6 +511,7 @@ export default function App() {
         <NavProvider value={navApi}>
           <audio ref={audioRef} preload="metadata" />
           <MediaSessionSync />
+          <UpdatePrompt />
           <Shell key={lang} data={data} />
         </NavProvider>
         </LyricsProvider>
