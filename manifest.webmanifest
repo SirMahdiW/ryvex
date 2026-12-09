@@ -2,7 +2,7 @@
   "name": "RYVEX",
   "short_name": "RYVEX",
   "description": "RYVEX — a premium music player for the web, Windows and Android.",
-  "id": "/tapseda-player/",
+  "id": "/ryvex/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
