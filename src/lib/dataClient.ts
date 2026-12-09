@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./i18n";
+import { searchFreeProviders } from "./providers";
 import type {
   Artist,
   Category,
@@ -26,8 +27,8 @@ export class DataError extends Error {
 }
 
 const CORS_MESSAGE = tr(
-  "Web data needs the proxy. Deploy server/ and set VITE_API_BASE, or run `npm run proxy:dev` + `npm run dev` locally.",
-  "داده‌های وب به پروکسی نیاز دارند. پوشه‌ی server/ را منتشر کن و VITE_API_BASE را تنظیم کن، یا محلی `npm run proxy:dev` و `npm run dev` را اجرا کن.",
+  "This data source is not available in the browser build. The free preview search still works.",
+  "این منبع داده در نسخه‌ی مرورگر در دسترس نیست. جستجوی پیش‌نمایش رایگان همچنان کار می‌کند.",
 );
 const TAPSEDA_WEB_BASE = "https://tapseda.com";
 
@@ -429,17 +430,15 @@ export async function searchExternal(query: string): Promise<Track[]> {
   if (isTauriRuntime()) {
     return await invokeTauri<Track[]>("search_external", { query });
   }
-  return await webFetch<Track[]>(
-    `/external/search?q=${encodeURIComponent(query)}`,
-    serviceBase(),
-  );
+  // Browser builds do not use the backend proxy: ask the free providers directly.
+  return await searchFreeProviders(query);
 }
 
 export async function searchAll(query: string): Promise<{ tapseda: Track[]; free: Track[] }> {
   // The two providers are independent; running them in sequence doubled the
   // time between typing and seeing results.
   const [tapseda, free] = await Promise.all([
-    searchTracks(query),
+    searchTracks(query).catch((): Track[] => []),
     searchExternal(query).catch((): Track[] => []),
   ]);
   return { tapseda, free };
