@@ -1,4 +1,4 @@
-# tapseda-player web proxy
+# RYVEX web proxy
 
 This directory contains the only supported proxy for the web build. TapSeda sends no `Access-Control-Allow-Origin`, and browsers cannot set `User-Agent` or `Referer`, so `dist/` must call this proxy through `VITE_API_BASE`.
 
