@@ -41,7 +41,7 @@ jobs:
 
       - name: Build
         env:
-          VITE_API_BASE: ${{ vars.VITE_API_BASE || 'https://tapseda-proxy.fly.dev/api' }}
+          VITE_API_BASE: ""
         run: npm run web:build
 
       - name: Publish to gh-pages

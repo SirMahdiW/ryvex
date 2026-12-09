@@ -3,7 +3,8 @@ import { tr } from "./i18n";
 
 const DB_NAME = "sirw-music";
 const STORE = "offline-tracks";
-const VERSION = 1;
+const META_STORE = "offline-meta";
+const VERSION = 2;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -11,9 +12,13 @@ function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
       const request = window.indexedDB.open(DB_NAME, VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event) => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE, { keyPath: "key" });
+        // Versioned migration hook: future schema changes branch on the previous version.
+        const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
+        void oldVersion;
       };
       request.onsuccess = () => {
         const db = request.result;
