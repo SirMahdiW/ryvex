@@ -123,3 +123,88 @@ export async function fetchBlobWithProgress(
 export function trackLabel(track: Track): string {
   return `${track.artist?.name ?? "Unknown"} - ${track.title}`;
 }
+
+// ---------- Metadata layer (offline-meta store) ----------
+
+export interface OfflineMeta {
+  key: string;
+  trackId: number;
+  provider: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  artworkUrl: string | null;
+  duration: number;
+  isPreview: boolean;
+  downloadedAt: number;
+  audioKey: number;
+}
+
+export function offlineMetaKey(track: Track): string {
+  return `${track.source}:${track.external_id ?? track.id}`;
+}
+
+export function trackToOfflineMeta(track: Track, downloadedAt: number = Date.now()): OfflineMeta {
+  return {
+    key: offlineMetaKey(track),
+    trackId: track.id,
+    provider: track.source,
+    title: track.title,
+    artist: track.artist?.name ?? "",
+    album: track.release_date ?? null,
+    artworkUrl: track.cover_medium_url ?? track.cover_url ?? null,
+    duration: track.duration_seconds ?? track.duration ?? 0,
+    isPreview: track.is_preview,
+    downloadedAt,
+    audioKey: track.id,
+  };
+}
+
+export async function putOfflineMeta(meta: OfflineMeta): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(META_STORE, "readwrite");
+  tx.objectStore(META_STORE).put(meta);
+  await txDone(tx);
+}
+
+export async function getOfflineMeta(key: string): Promise<OfflineMeta | null> {
+  const db = await openDb();
+  const value = await requestToPromise<OfflineMeta | undefined>(
+    db.transaction(META_STORE, "readonly").objectStore(META_STORE).get(key),
+  );
+  return value ?? null;
+}
+
+export async function deleteOfflineMeta(key: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(META_STORE, "readwrite");
+  tx.objectStore(META_STORE).delete(key);
+  await txDone(tx);
+}
+
+export async function listOfflineMeta(): Promise<OfflineMeta[]> {
+  const db = await openDb();
+  const values = await requestToPromise<OfflineMeta[]>(
+    db.transaction(META_STORE, "readonly").objectStore(META_STORE).getAll(),
+  );
+  return values ?? [];
+}
+
+export async function deleteOfflineTrackAndMeta(trackId: number, metaKey?: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction([STORE, META_STORE], "readwrite");
+  tx.objectStore(STORE).delete(trackId);
+  if (metaKey) tx.objectStore(META_STORE).delete(metaKey);
+  await txDone(tx);
+}
+
+/** Best-effort storage estimate for download size handling. */
+export async function storageEstimate(): Promise<{ usage: number; quota: number } | null> {
+  if (typeof navigator === "undefined" || !navigator.storage?.estimate) return null;
+  try {
+    const est = await navigator.storage.estimate();
+    return { usage: est.usage ?? 0, quota: est.quota ?? 0 };
+  } catch {
+    return null;
+  }
+}

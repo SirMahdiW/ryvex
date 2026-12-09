@@ -17,6 +17,7 @@
     "web:build": "vite build",
     "web:build:prod": "vite build --mode production",
     "web:preview": "vite preview",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "proxy:dev": "cd server && node index.js",
     "test:e2e": "playwright test",
     "icons": "python scripts/generate_icons.py"

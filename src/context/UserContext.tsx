@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { applyEqualizer, ensureAudioGraph, resumeAudioGraph } from "../lib/audioGraph";
 import { getStreamUrl, isTauriRuntime } from "../lib/dataClient";
-import { deleteOfflineTrack, fetchBlobWithProgress, getOfflineTrack, putOfflineTrack } from "../lib/offline";
+import { deleteOfflineTrack, deleteOfflineMeta, fetchBlobWithProgress, getOfflineTrack, listOfflineMeta, offlineMetaKey, putOfflineMeta, putOfflineTrack, storageEstimate, trackToOfflineMeta } from "../lib/offline";
 import { portableTrack, readJson, writeJson } from "../lib/storage";
 import { isCompletedListen, MIN_COMMIT_SECONDS } from "../lib/listening";
 import { trackDuration, trackTitle } from "../types";
@@ -160,6 +160,81 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
     return () => window.clearTimeout(timer);
   }, [state]);
 
+  // Reconcile downloaded tracks from IndexedDB metadata on web, so downloads
+  // survive even if localStorage was cleared.
+  useEffect(() => {
+    if (isTauriRuntime()) return;
+    let alive = true;
+    listOfflineMeta()
+      .then((metas) => {
+        if (!alive || metas.length === 0) return;
+        setState((current) => {
+          const existingIds = new Set(current.downloads.map((e) => e.track.id));
+          const additions = metas
+            .filter((m) => !existingIds.has(m.trackId))
+            .map((m) => ({
+              track: {
+                id: m.trackId,
+                title: m.title,
+                farsi_title: null,
+                slug: "",
+                duration: m.duration,
+                duration_seconds: m.duration,
+                reactor_energy: null,
+                reactor_bands: null,
+                artist: { id: 0, name: m.artist, farsi_name: null, slug: "", is_verified: false, image_thumbnail_url: null, image_medium_url: null, image_large_url: null },
+                secondary_artists: [],
+                remixer: null,
+                audio_key: "",
+                cover_image_key: null,
+                cover_thumbnail_key: null,
+                cover_medium_key: null,
+                cover_large_key: null,
+                cover_thumbnail_width: null,
+                cover_thumbnail_height: null,
+                cover_medium_width: null,
+                cover_medium_height: null,
+                cover_large_width: null,
+                cover_large_height: null,
+                audio_url: null,
+                cover_url: m.artworkUrl,
+                cover_thumbnail_url: m.artworkUrl,
+                cover_medium_url: m.artworkUrl,
+                cover_large_url: m.artworkUrl,
+                cover_is_fallback: null,
+                play_url: null,
+                tags: [],
+                credits: [],
+                play_count: 0,
+                like_count: 0,
+                liked_by_me: false,
+                is_active: true,
+                release_date: m.album,
+                release_date_shamsi: null,
+                listen_access: "ok",
+                created_at: null,
+                updated_at: null,
+                source: m.provider,
+                external_id: null,
+                stream_url: null,
+                external_url: null,
+                is_preview: m.isPreview,
+              } as Track,
+              status: "done" as const,
+              progress: 1,
+              sizeBytes: 0,
+              at: m.downloadedAt,
+            }));
+          if (additions.length === 0) return current;
+          return { ...current, downloads: [...additions, ...current.downloads] };
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Make sure the last debounced write is not lost when the app is backgrounded.
   useEffect(() => {
     const flush = () => {
@@ -254,7 +329,14 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
 
   const startDownload = useCallback(
     async (track: Track) => {
-      if (!track.slug || track.source !== "tapseda") {
+      // Prevent duplicate downloads of the same track.
+      const existing = stateRef.current.downloads.find((entry) => entry.track.id === track.id);
+      if (existing?.status === "done") {
+        return;
+      }
+      const isTapseda = track.source === "tapseda";
+      const isFreePreview = !isTapseda && !!track.stream_url;
+      if (!isTapseda && !isFreePreview) {
         setState((current) => ({
           ...current,
           downloads: [
@@ -264,7 +346,26 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
               progress: 0,
               sizeBytes: 0,
               at: Date.now(),
-              error: tr("Only catalogue tracks can be saved here.", "فقط آهنگ‌های کاتالوگ را می‌توان اینجا ذخیره کرد."),
+              error: tr("Only catalogue tracks or playable previews can be saved here.", "فقط آهنگ‌های کاتالوگ یا پیش‌نمایش‌های قابل پخش را می‌توان اینجا ذخیره کرد."),
+            },
+            ...current.downloads.filter((entry) => entry.track.id !== track.id),
+          ],
+        }));
+        return;
+      }
+      // Storage availability handling.
+      const est = await storageEstimate();
+      if (est && est.quota > 0 && est.usage > est.quota * 0.95) {
+        setState((current) => ({
+          ...current,
+          downloads: [
+            {
+              track: portableTrack(track),
+              status: "error",
+              progress: 0,
+              sizeBytes: 0,
+              at: Date.now(),
+              error: tr("Not enough storage space to save this track.", "فضای کافی برای ذخیره‌ی این آهنگ وجود ندارد."),
             },
             ...current.downloads.filter((entry) => entry.track.id !== track.id),
           ],
@@ -279,14 +380,32 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
         ],
       }));
       try {
-        if (isTauriRuntime()) {
+        let blob: Blob;
+        if (isTauriRuntime() && isTapseda) {
           const info = await invoke<{ path: string; size: number }>("download_track", { slug: track.slug });
           patchDownload(track.id, { status: "done", progress: 1, sizeBytes: info.size, path: info.path });
-        } else {
+          blob = new Blob();
+        } else if (isTapseda) {
           const url = await getStreamUrl(track.slug);
-          const blob = await fetchBlobWithProgress(url, (fraction) => patchDownload(track.id, { progress: fraction }));
+          blob = await fetchBlobWithProgress(url, (fraction) => patchDownload(track.id, { progress: fraction }));
           await putOfflineTrack(track.id, blob);
           patchDownload(track.id, { status: "done", progress: 1, sizeBytes: blob.size });
+        } else {
+          // Free preview download on web: fetch the preview URL directly.
+          if (!track.stream_url) {
+            throw new Error(tr("No preview URL available.", "آدرس پیش‌نمایش موجود نیست."));
+          }
+          blob = await fetchBlobWithProgress(track.stream_url, (fraction) => patchDownload(track.id, { progress: fraction }));
+          await putOfflineTrack(track.id, blob);
+          patchDownload(track.id, { status: "done", progress: 1, sizeBytes: blob.size });
+        }
+        // Save metadata in offline-meta for all web downloads.
+        if (!isTauriRuntime()) {
+          try {
+            await putOfflineMeta(trackToOfflineMeta(track));
+          } catch {
+            // Metadata is best-effort; audio is already saved.
+          }
         }
         setState((current) => ({
           ...current,
@@ -334,6 +453,8 @@ export function UserProvider({ audioRef, children }: { audioRef: RefObject<HTMLA
       void invoke("delete_downloaded_track", { slug: entry.track.slug }).catch(() => undefined);
     }
     void deleteOfflineTrack(trackId).catch(() => undefined);
+    const entry2 = stateRef.current.downloads.find((item) => item.track.id === trackId);
+    if (entry2) void deleteOfflineMeta(offlineMetaKey(entry2.track)).catch(() => undefined);
     setState((current) => ({
       ...current,
       downloads: current.downloads.filter((entry) => entry.track.id !== trackId),

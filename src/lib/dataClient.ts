@@ -27,8 +27,8 @@ export class DataError extends Error {
 }
 
 const CORS_MESSAGE = tr(
-  "This data source is not available in the browser build. The free preview search still works.",
-  "این منبع داده در نسخه‌ی مرورگر در دسترس نیست. جستجوی پیش‌نمایش رایگان همچنان کار می‌کند.",
+  "The TapSeda catalogue is not available in the browser build. You can still discover preview tracks through iTunes and full tracks through Audius.",
+  "کاتالوگ TapSeda در نسخه‌ی مرورگر در دسترس نیست. همچنان می‌توانید آهنگ‌های پیش‌نمایش را از طریق iTunes و آهنگ‌های کامل را از طریق Audius کشف کنید.",
 );
 const TAPSEDA_WEB_BASE = "https://tapseda.com";
 

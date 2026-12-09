@@ -1,12 +1,37 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { execSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const CANONICAL_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+const BUILD_ID = (() => {
+  try {
+    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return String(Date.now());
+  }
+})();
+
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "ryvex-sw-build-id",
+      closeBundle() {
+        const swPath = resolve(process.cwd(), "dist", "sw.js");
+        try {
+          const content = readFileSync(swPath, "utf8");
+          writeFileSync(swPath, content.replace(/__BUILD_ID__/g, BUILD_ID), "utf8");
+        } catch {
+          // sw.js may not exist in dev; ignore.
+        }
+      },
+    },
+  ],
   server: {
     port: 1420,
     strictPort: true,

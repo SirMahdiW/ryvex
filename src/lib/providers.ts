@@ -31,8 +31,9 @@ export function providerTrack(input: {
   streamUrl: string;
   externalUrl: string | null;
   coverUrl: string | null;
+  isPreview?: boolean;
 }): Track {
-  const { source, externalId, title, artistName, duration, streamUrl, externalUrl, coverUrl } = input;
+  const { source, externalId, title, artistName, duration, streamUrl, externalUrl, coverUrl, isPreview = true } = input;
   return {
     id: hashId(source, String(externalId)),
     title,
@@ -78,7 +79,7 @@ export function providerTrack(input: {
     external_id: String(externalId),
     stream_url: streamUrl,
     external_url: externalUrl,
-    is_preview: true,
+    is_preview: isPreview,
   };
 }
 
@@ -133,8 +134,39 @@ export function itunesTracks(body: unknown): Track[] {
     });
 }
 
+export function audiusTracks(body: unknown): Track[] {
+  const rows = Array.isArray((body as { data?: unknown })?.data) ? (body as { data: unknown[] }).data : [];
+  return rows
+    .filter((item) => {
+      const id = (item as { id?: unknown })?.id;
+      return typeof id === "string" && id.length > 0;
+    })
+    .map((item) => {
+      const row = item as Record<string, unknown>;
+      const user = row.user as Record<string, unknown> | undefined;
+      const artwork = row.artwork as Record<string, unknown> | undefined;
+      const coverUrl =
+        (artwork && typeof artwork["480x480"] === "string" && artwork["480x480"]) ||
+        (artwork && typeof artwork["150x150"] === "string" && artwork["150x150"]) ||
+        null;
+      const id = row.id as string;
+      return providerTrack({
+        source: "audius",
+        externalId: id,
+        title: jsonString(row, "title") || "Unknown track",
+        artistName: user && typeof user.name === "string" ? user.name : "Unknown artist",
+        duration: Number(row.duration) || 0,
+        streamUrl: `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=ryvex`,
+        externalUrl: typeof row.permalink === "string" ? row.permalink : null,
+        coverUrl: typeof coverUrl === "string" ? coverUrl : null,
+        isPreview: false,
+      });
+    });
+}
+
 const DEEZER_BASE = "https://api.deezer.com";
 const ITUNES_BASE = "https://itunes.apple.com";
+const AUDIUS_BASE = "https://discoveryprovider.audius.co";
 
 async function fetchJson(url: string): Promise<unknown> {
   const response = await fetch(url, { mode: "cors", headers: { Accept: "application/json" } });
@@ -154,6 +186,12 @@ export async function searchItunes(query: string): Promise<Track[]> {
   return itunesTracks(body);
 }
 
+export async function searchAudius(query: string): Promise<Track[]> {
+  const encoded = encodeURIComponent(query);
+  const body = await fetchJson(`${AUDIUS_BASE}/v1/tracks/search?query=${encoded}&app_name=ryvex&limit=10`);
+  return audiusTracks(body);
+}
+
 /**
  * Direct, browser-side search across the free preview providers. Never throws;
  * providers that fail (CORS, network, rate limit) simply contribute nothing.
@@ -161,6 +199,6 @@ export async function searchItunes(query: string): Promise<Track[]> {
 export async function searchFreeProviders(query: string): Promise<Track[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
-  const settled = await Promise.allSettled([searchDeezer(trimmed), searchItunes(trimmed)]);
+  const settled = await Promise.allSettled([searchDeezer(trimmed), searchItunes(trimmed), searchAudius(trimmed)]);
   return settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
 }
