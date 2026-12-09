@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       live_checks:
-        description: "Also run tests that need live TapSeda/Spotify services"
+        description: "Also run tests that need live catalogue/Spotify services"
         type: boolean
         default: false
 

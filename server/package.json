@@ -1,8 +1,8 @@
 {
-  "name": "tapseda-player-proxy",
+  "name": "ryvex-proxy",
   "private": true,
   "version": "0.1.0",
-  "description": "CORS proxy for the web build of tapseda-player.",
+  "description": "CORS proxy for the web build of RYVEX.",
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js",

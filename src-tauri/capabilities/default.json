@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for tapseda-player.",
+  "description": "Default capabilities for RYVEX.",
   "windows": ["main"],
   "permissions": ["core:default"]
 }
